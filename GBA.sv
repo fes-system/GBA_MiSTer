@@ -272,8 +272,10 @@ always @(posedge clk_sys) begin
 	old_download <= cart_download;
 	if (old_download & ~cart_download) last_addr <= ioctl_addr;
 
+	// FES: detection now runs while the ROM streams, so its result is cleared
+	// when the download starts, not when it ends.
+	if (ioctl_download && ~ioctl_download_1 && ioctl_index == 1) flash_1m <= 0;
 	if (~ioctl_download && ioctl_download_1 && ioctl_index == 1) begin
-		flash_1m <= 0;
 		cart_type <= ioctl_index[7:6];
 		cart_loaded <= 1;
 	end
@@ -490,7 +492,8 @@ assign AUDIO_R = (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_R;
 always @(posedge clk_sys) begin
 	reg [31:0] cart_id;
 
-	if (~ioctl_download && ioctl_download_1 && ioctl_index == 1) begin
+	// FES: cleared as the download starts; the ROM's words are scanned while it streams.
+	if (ioctl_download && ~ioctl_download_1 && ioctl_index == 1) begin
       sram_quirk         <= 0;
       memory_remap_quirk <= 0;
       gpio_quirk         <= 0;
@@ -629,10 +632,12 @@ always @(posedge clk_sys) begin
 		end
 	end
 
-	// A file whose size is not a multiple of four ends on a low half.
+	// A file whose size is not a multiple of four ends on a low half, at the
+	// address of this download's last write (rom_addr; last_addr is updated
+	// on this same edge, so here it still holds the previous cartridge's).
 	if(cart_download_1 & ~cart_download & romwr_half) begin
 		romwr_data[31:16] <= 16'd0;
-		romwr_addr <= {last_addr[26:2], 2'b00} + ROM_START[26:0];
+		romwr_addr <= {rom_addr[26:2], 2'b00} + ROM_START[26:0];
 		romwr_half <= 0;
 		romwr_req  <= 1;
 		romwr_busy <= 1;
