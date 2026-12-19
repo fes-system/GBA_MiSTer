@@ -1,0 +1,11 @@
+# FES port CI: licence gate and port metadata (fes-system/fes ADR 0011).
+name: FES port CI
+on:
+  pull_request:
+  push:
+    branches: [fes]
+jobs:
+  port:
+    uses: fes-system/fes/.github/workflows/port-ci.yml@port-workflows-v4
+    with:
+      fes_ref: port-workflows-v4

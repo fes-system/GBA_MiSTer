@@ -1,0 +1,306 @@
+{
+  "expression": "GPL-2.0-or-later AND GPL-3.0-or-later",
+  "files": [
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (C) 2019 Robert Peip",
+        "Copyright (C) 2019 Sorgelig"
+      ],
+      "license": "GPL-2.0-or-later",
+      "path": "GBA.sv"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/SyncFifo.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/SyncRam.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/SyncRamDual.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/SyncRamDualByteEnable.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/SyncRamDualNotPow2.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/cache.vhd"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2019 Sorgelig"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/ddram.sv"
+    },
+    {
+      "basis": "override: The built-in BIOS image is Normmatt's open-source GBA BIOS (from VBA-M's BIOS emulation), as gpSP ships it: libretro/gpsp bios/open_gba_bios.bin matches it but for 3 bytes and its README states GPL 2; VBA-M and gpSP are GPL-2.0-or-later. It holds no Nintendo BIOS code and no Nintendo logo.",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_bios.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_cheats.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_cpu.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_dma.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_dma_module.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_drawer_merge.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_drawer_mode0.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_drawer_mode2.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_drawer_mode345.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_drawer_obj.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_gpioRTCSolarGyro.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_gpu.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_gpu_colorshade.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_gpu_drawer.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_gpu_timing.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_joypad.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_memorymux.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_reservedregs.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_savestates.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_serial.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_sound.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_sound_ch1.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_sound_ch3.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_sound_ch4.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_sound_dma.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_statemanager.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_timer.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_timer_module.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/gba_top.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/proc_bus_gba.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/reg_savestates.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/reggba_display.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/reggba_dma.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/reggba_keypad.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/reggba_serial.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/reggba_sound.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/reggba_system.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/reggba_timer.vhd"
+    },
+    {
+      "basis": "repository: LICENSE",
+      "copyright": [],
+      "license": "GPL-2.0-or-later",
+      "path": "rtl/savestate_ui.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [
+        "Copyright (c) 2015-2019 Sorgelig"
+      ],
+      "license": "GPL-3.0-or-later",
+      "path": "rtl/sdram.sv"
+    }
+  ],
+  "format": 1,
+  "problems": [],
+  "project": "GBA",
+  "root_licence_files": [
+    "LICENSE"
+  ]
+}

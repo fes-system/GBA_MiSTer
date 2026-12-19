@@ -1,0 +1,9 @@
+# Opens the pin PR in fes-system/fes when fes moves (fes-system/fes ADR 0011).
+name: FES port pin
+on:
+  push:
+    branches: [fes]
+jobs:
+  pin:
+    uses: fes-system/fes/.github/workflows/port-pin.yml@port-workflows-v4
+    secrets: inherit
