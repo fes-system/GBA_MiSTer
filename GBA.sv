@@ -484,8 +484,23 @@ gba
 	.sound_out_right(GBA_AUDIO_R)
 );
 
-assign AUDIO_L = (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_L;
-assign AUDIO_R = (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_R;
+// DIAGNOSTIC ONLY (never merge): replace the sound with a tone in eight
+// 0.33 s slots. Slot 0 always sounds; slot 7 never does; slots 1-6 sound
+// when their flag is set.
+reg [27:0] diag_cnt = 0;
+reg        diag_nz_ever = 0, diag_nz_frame = 0, diag_nz_last = 0;
+reg  [7:0] diag_flags = 0;
+always @(posedge clk_sys) begin
+	diag_cnt <= diag_cnt + 1'd1;
+	if (reset) diag_nz_ever <= 0;
+	else if (|GBA_AUDIO_L | |GBA_AUDIO_R) diag_nz_ever <= 1;
+	if (|GBA_AUDIO_L | |GBA_AUDIO_R) diag_nz_frame <= 1;
+	if (&diag_cnt[27:0]) begin diag_nz_last <= diag_nz_frame; diag_nz_frame <= 0; end
+	diag_flags <= {1'b0, diag_nz_last, diag_nz_ever, ~reset & ~romwr_busy, joy[10], status[19], fast_forward, 1'b1};
+end
+wire [15:0] diag_tone = (diag_flags[diag_cnt[27:25]] & diag_cnt[16]) ? 16'd8192 : 16'd0;
+assign AUDIO_L = diag_tone;
+assign AUDIO_R = diag_tone;
 
 ////////////////////////////  QUIRKS  //////////////////////////////////
 
