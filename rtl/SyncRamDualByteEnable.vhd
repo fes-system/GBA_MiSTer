@@ -119,12 +119,12 @@ begin
       
       altsyncram_component : altsyncram
       GENERIC MAP (
-         address_reg_b => "CLOCK1",
+         address_reg_b => "CLOCK0", -- FES: Agilex 5 has no two-clock true dual port; both clocks were clk,
          clock_enable_input_a => "NORMAL",
          clock_enable_input_b => "NORMAL",
          clock_enable_output_a => "BYPASS",
          clock_enable_output_b => "BYPASS",
-         indata_reg_b => "CLOCK1",
+         indata_reg_b => "CLOCK0",
          intended_device_family => "Cyclone V",
          lpm_type => "altsyncram",
          numwords_a => 2**ADDR_WIDTH,
@@ -135,8 +135,8 @@ begin
          outdata_reg_a => "UNREGISTERED",
          outdata_reg_b => "UNREGISTERED",
          power_up_uninitialized => "FALSE",
-         read_during_write_mode_port_a => "NEW_DATA_NO_NBE_READ",
-         read_during_write_mode_port_b => "NEW_DATA_NO_NBE_READ",
+         read_during_write_mode_port_a => "NEW_DATA_WITH_NBE_READ", -- FES: Agilex 5 has no NO_NBE read,
+         read_during_write_mode_port_b => "NEW_DATA_WITH_NBE_READ",
          init_file => " ", 
          widthad_a => ADDR_WIDTH,
          widthad_b => ADDR_WIDTH,
@@ -144,7 +144,7 @@ begin
          width_b => BYTES*BYTE_WIDTH,
          width_byteena_a => 4,
          width_byteena_b => 4,
-         wrcontrol_wraddress_reg_b => "CLOCK1"
+         wrcontrol_wraddress_reg_b => "CLOCK0"
       )
       PORT MAP (
          address_a => addr_a_slv,

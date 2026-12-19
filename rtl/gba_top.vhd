@@ -2,7 +2,7 @@ library IEEE;
 use IEEE.std_logic_1164.all;  
 use IEEE.numeric_std.all;     
 
-library MEM;
+-- FES: no library MEM (the shell compiles every file into work): library MEM;
 
 use work.pProc_bus_gba.all;
 use work.pReg_savestates.all;
@@ -1142,7 +1142,7 @@ begin
    end process;
    
    
-   ilinebuffer_hd0: entity MEM.SyncRamDual
+   ilinebuffer_hd0: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 36,
@@ -1165,7 +1165,7 @@ begin
       re_b       => '1'
    );
    
-   ilinebuffer_hd1: entity MEM.SyncRamDual
+   ilinebuffer_hd1: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 36,

@@ -3,7 +3,7 @@ use IEEE.std_logic_1164.all;
 use IEEE.numeric_std.all;   
 use ieee.math_real.all;  
 
-library mem;
+-- FES: no library MEM (the shell compiles every file into work): library MEM;
 
 entity cache is
    generic
@@ -73,7 +73,7 @@ architecture arch of cache is
    
 begin 
 
-   iRamMemory: entity mem.SyncRamDual
+   iRamMemory: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => BITWIDTH*2,
@@ -96,7 +96,7 @@ begin
       re_b       => '0'    
    );
    
-   iRamaddrsave: entity mem.SyncRamDual
+   iRamaddrsave: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => ADDRSAVEBITS + 1,

@@ -47,14 +47,6 @@
       "path": "rtl/cache.vhd"
     },
     {
-      "basis": "header",
-      "copyright": [
-        "Copyright (c) 2019 Sorgelig"
-      ],
-      "license": "GPL-3.0-or-later",
-      "path": "rtl/ddram.sv"
-    },
-    {
       "basis": "override: The built-in BIOS image is Normmatt's open-source GBA BIOS (from VBA-M's BIOS emulation), as gpSP ships it: libretro/gpsp bios/open_gba_bios.bin matches it but for 3 bytes and its README states GPL 2; VBA-M and gpSP are GPL-2.0-or-later. It holds no Nintendo BIOS code and no Nintendo logo.",
       "copyright": [],
       "license": "GPL-2.0-or-later",
@@ -281,12 +273,6 @@
       "copyright": [],
       "license": "GPL-2.0-or-later",
       "path": "rtl/reggba_timer.vhd"
-    },
-    {
-      "basis": "repository: LICENSE",
-      "copyright": [],
-      "license": "GPL-2.0-or-later",
-      "path": "rtl/savestate_ui.sv"
     },
     {
       "basis": "header",

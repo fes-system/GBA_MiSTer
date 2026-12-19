@@ -23,7 +23,7 @@ module sdram
 	input             init,        // reset to initialize RAM
 	input             clk,         // clock ~100MHz
 
-	inout  reg [15:0] SDRAM_DQ,    // 16 bit bidirectional data bus
+	inout      [15:0] SDRAM_DQ,    // 16 bit bidirectional data bus (FES: a net driven from dq_out; Quartus Pro drives no inout procedurally)
 	output reg [12:0] SDRAM_A,     // 13 bit multiplexed address bus
 	output            SDRAM_DQML,  // two byte masks
 	output            SDRAM_DQMH,  // 
@@ -64,12 +64,23 @@ assign SDRAM_nWE  = command[0];
 assign SDRAM_CKE  = 1;
 assign {SDRAM_DQMH,SDRAM_DQML} = SDRAM_A[12:11];
 
+// FES: the registered write word and its enable, as upstream's SDRAM_DQ <= 'Z / data.
+reg [15:0] dq_out;
+reg        dq_oe = 0;
+assign SDRAM_DQ = dq_oe ? dq_out : 16'hZZZZ;
+
+// FES: init is the PLL's lock, asynchronous to clk: two registers take it
+// into clk before the controller uses it (fes config/port-sdc/mister.gba.sdc
+// cuts the path into the first).
+reg [1:0] init_sync = 2'b11;
+always @(posedge clk) init_sync <= {init_sync[0], init};
+
 
 // Burst length = 4
 localparam BURST_LENGTH        = 4;
 localparam BURST_CODE          = (BURST_LENGTH == 8) ? 3'b011 : (BURST_LENGTH == 4) ? 3'b010 : (BURST_LENGTH == 2) ? 3'b001 : 3'b000;  // 000=1, 001=2, 010=4, 011=8
 localparam ACCESS_TYPE         = 1'b0;     // 0=sequential, 1=interleaved
-localparam CAS_LATENCY         = 3'd2;     // 2 for < 100MHz, 3 for >100MHz
+localparam CAS_LATENCY         = 3'd3;     // 2 for < 100MHz, 3 for >100MHz (FES: 3: the core's clock is 100.66 MHz, and the DE25's chips have no CAS 2 read window there; each word is taken a clock later, read_clock 4 in fes config/port-sdram/mister.gba.toml)
 localparam OP_MODE             = 2'b00;    // only 00 (standard operation) allowed
 localparam NO_WRITE_BURST      = 1'b1;     // 0= write burst enabled, 1=only single access write
 localparam MODE                = {3'b000, NO_WRITE_BURST, OP_MODE, CAS_LATENCY, ACCESS_TYPE, BURST_CODE};
@@ -102,7 +113,11 @@ localparam STATE_IDLE_3  = 7;
 localparam STATE_IDLE_4  = 8;
 localparam STATE_IDLE_5  = 9;
 localparam STATE_RFSH    = 10;
+localparam STATE_IDLE_6  = 11; // FES: one more clock after a read (see STATE_RW1)
 
+
+// FES: at module scope, where Quartus Pro keeps its initial value (Warning 16754).
+reg  [3:0] state = STATE_STARTUP;
 
 always @(posedge clk) begin
 	reg [CAS_LATENCY+BURST_LENGTH:0] data_ready_delay1, data_ready_delay2, data_ready_delay3;
@@ -111,7 +126,6 @@ always @(posedge clk) begin
 	reg [12:0] cas_addr;
 	reg [31:0] saved_data;
 	reg [15:0] dq_reg;
-	reg  [3:0] state = STATE_STARTUP;
 
 	reg       ch1_rq, ch2_rq, ch3_rq;
 	reg [1:0] ch;
@@ -146,7 +160,7 @@ always @(posedge clk) begin
 	if(data_ready_delay3[1]) ch3_dout[15:08] <= dq_reg[7:0];
 	if(data_ready_delay3[1]) ch3_ready <= 1;
 
-	SDRAM_DQ <= 16'bZ;
+	dq_oe <= 0; // FES
 
 	command <= CMD_NOP;
 	case (state)
@@ -183,6 +197,7 @@ always @(posedge clk) begin
 			end
 		end
 
+		STATE_IDLE_6: state <= STATE_IDLE_5; // FES
 		STATE_IDLE_5: state <= STATE_IDLE_4;
 		STATE_IDLE_4: state <= STATE_IDLE_3;
 		STATE_IDLE_3: state <= STATE_IDLE_2;
@@ -250,7 +265,8 @@ always @(posedge clk) begin
 			SDRAM_A <= cas_addr;
 			if(saved_wr) begin
 				command  <= CMD_WRITE;
-				SDRAM_DQ <= saved_data[15:0];
+				dq_out   <= saved_data[15:0]; // FES
+				dq_oe    <= 1;
 				if(!ch) begin
 					ch1_ready  <= 1;
 					state <= STATE_IDLE_2;
@@ -261,7 +277,11 @@ always @(posedge clk) begin
 			end
 			else begin
 				command <= CMD_READ;
-				state   <= STATE_IDLE_5;
+				// FES: at CAS 3 the burst's last word leaves the chip a clock
+				// later than at CAS 2. One more idle clock keeps upstream's one
+				// clock between the last read word and a following WRITE's data,
+				// so the chip and the FPGA never drive DQ together.
+				state   <= STATE_IDLE_6;
 				     if(ch == 0) data_ready_delay1[CAS_LATENCY+BURST_LENGTH] <= 1;
 				else if(ch == 1) data_ready_delay2[CAS_LATENCY+BURST_LENGTH] <= 1;
 				else             data_ready_delay3[CAS_LATENCY+BURST_LENGTH] <= 1;
@@ -274,7 +294,8 @@ always @(posedge clk) begin
 				SDRAM_A[10] <= 1;
 				SDRAM_A[0]  <= 1;
 				command     <= CMD_WRITE;
-				SDRAM_DQ    <= saved_data[31:16];
+				dq_out      <= saved_data[31:16]; // FES
+				dq_oe       <= 1;
 				ch2_ready   <= 1;
 			end
 			else begin
@@ -282,13 +303,14 @@ always @(posedge clk) begin
 				SDRAM_A[10] <= 1;
 				SDRAM_A[1]  <= 1;
 				command     <= CMD_WRITE;
-				SDRAM_DQ    <= saved_data[31:16];
+				dq_out      <= saved_data[31:16]; // FES
+				dq_oe       <= 1;
 				ch3_ready   <= 1;
 			end
 		end
 	endcase
 
-	if (init) begin
+	if (init_sync[1]) begin // FES: the synchronised lock
 		state <= STATE_STARTUP;
 		refresh_count <= startup_refresh_max - sdram_startup_cycles;
 	end
