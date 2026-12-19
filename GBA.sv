@@ -488,8 +488,8 @@ gba
 // 0.33 s slots. Slot 0 always sounds; slot 7 never does; slots 1-6 sound
 // when their flag is set.
 reg [27:0] diag_cnt = 0;
-reg        diag_nz_ever = 0, diag_nz_frame = 0, diag_nz_last = 0;
-reg  [7:0] diag_flags = 0;
+(* preserve, dont_merge *) reg        diag_nz_ever = 0, diag_nz_frame = 0, diag_nz_last = 0;
+(* preserve, dont_merge *) reg  [7:0] diag_flags = 0;
 always @(posedge clk_sys) begin
 	diag_cnt <= diag_cnt + 1'd1;
 	if (reset) diag_nz_ever <= 0;
