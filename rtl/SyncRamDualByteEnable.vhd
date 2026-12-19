@@ -125,6 +125,7 @@ begin
          clock_enable_output_a => "BYPASS",
          clock_enable_output_b => "BYPASS",
          indata_reg_b => "CLOCK0",
+         byteena_reg_b => "CLOCK0", -- FES: with port b's other registers
          intended_device_family => "Cyclone V",
          lpm_type => "altsyncram",
          numwords_a => 2**ADDR_WIDTH,
@@ -150,9 +151,8 @@ begin
          address_a => addr_a_slv,
          address_b => addr_b_slv,
          clock0 => clk,
-         clock1 => clk,
+         -- FES: no clock1 (port b registers on clock0; Quartus Pro refuses a connected unused clock1)
          clocken0 => '1',
-         clocken1 => '1',
          data_a => data_a,
          data_b => data_b,
          wren_a => we_a,

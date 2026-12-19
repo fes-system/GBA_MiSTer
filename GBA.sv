@@ -78,6 +78,7 @@ reg [127:0] gg_code;
 reg gg_valid;
 reg gg_reset;
 reg ioctl_download_1;
+wire gg_active;
 
 assign ADC_BUS  = 'Z;
 assign {UART_RTS, UART_TXD, UART_DTR} = 0;
@@ -690,8 +691,7 @@ altsyncram	altsyncram_component
 (
 	.address_a (bram_addr),
 	.address_b (sd_buff_addr),
-	.clock0 (clk_sys),
-	.clock1 (clk_sys),
+	.clock0 (clk_sys), // FES: no clock1 (port b registers on clock0; Quartus Pro refuses a connected unused clock1)
 	.data_a (bram_din),
 	.data_b (sd_buff_dout),
 	.wren_a (~bk_loading & bram_ack),
@@ -701,7 +701,6 @@ altsyncram	altsyncram_component
 	.byteena_a (1'b1),
 	.byteena_b (1'b1),
 	.clocken0 (1'b1),
-	.clocken1 (1'b1),
 	.rden_a (1'b1),
 	.rden_b (1'b1)
 );
@@ -1070,7 +1069,6 @@ end
 //  127:96          95:64         63:32         31:0
 // Integer values are in BIG endian byte order, so it up to the loader
 // or generator of the code to re-arrange them correctly.
-wire gg_active;
 always_ff @(posedge clk_sys) begin
 
    gg_reset <= 0;
