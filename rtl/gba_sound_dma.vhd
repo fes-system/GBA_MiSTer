@@ -2,7 +2,7 @@ library IEEE;
 use IEEE.std_logic_1164.all;  
 use IEEE.numeric_std.all;     
 
-library MEM;
+-- FES: no library MEM (the shell compiles every file into work): library MEM;
 
 use work.pRegmap_gba.all;
 use work.pProc_bus_gba.all;
@@ -96,7 +96,7 @@ begin
    
    new_sample_out  <= new_sample_request;
    
-   iSyncFifo : entity MEM.SyncFifo
+   iSyncFifo : entity work.SyncFifo -- FES: work, not MEM
    generic map
    (
       SIZE             => 8,

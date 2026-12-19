@@ -5,7 +5,7 @@ use IEEE.numeric_std.all;
 use work.pProc_bus_gba.all;
 use work.pReg_gba_sound.all;
 
-library MEM;
+-- FES: no library MEM (the shell compiles every file into work): library MEM;
 
 use work.pReg_savestates.all;
 
@@ -476,7 +476,7 @@ begin
       fifo_Wr <= dma_new_sample when fifo_Full = '0' and filling = '1' else '0';
       fifo_Din <= std_logic_vector(soundmix9(9 downto 1));
    
-      iSyncFifo : entity MEM.SyncFifo
+      iSyncFifo : entity work.SyncFifo -- FES: work, not MEM
       generic map
       (
          SIZE             => 2048,

@@ -5,7 +5,7 @@ library IEEE;
 use IEEE.std_logic_1164.all;  
 use IEEE.numeric_std.all;     
 
-library MEM;
+-- FES: no library MEM (the shell compiles every file into work): library MEM;
 use work.pProc_bus_gba.all;
 
 entity gba_cheats is
@@ -98,7 +98,7 @@ architecture arch of gba_cheats is
    
 begin 
 
-   iSyncFifo : entity MEM.SyncFifo
+   iSyncFifo : entity work.SyncFifo -- FES: work, not MEM
    generic map
    (
       SIZE             => CHEATCOUNT,

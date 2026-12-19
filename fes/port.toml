@@ -1,0 +1,36 @@
+# FES port metadata (ADR 0011). Read by the FES farm at the commit pinned in
+# fes-system/fes config/cores.toml.
+version = 1
+core_id = "mister.gba"
+project = "GBA"
+system = "gba"             # FES system id, shared with native cores of the same machine
+family_id = "gba"
+label = "Game Boy Advance"
+description = "Game Boy Advance, with RTC, solar sensor, tilt and rumble cartridges and the open-source replacement BIOS (MiSTer port)."
+core_class = "handheld"     # computer | console | handheld | arcade | utility
+standing = "experimental"
+upstream_repo = "https://github.com/MiSTer-devel/GBA_MiSTer"
+mirror_branch = "master"
+credits = ["Robert Peip (the GBA core)", "Sorgelig and the MiSTer-devel contributors", "Normmatt and the VBA-M team (the open-source BIOS)"] # upstream authors, one short line each
+interfaces = [{ id = "fes.mister-shell", major = 1, minor = 1 }]  # SDRAM (1.1)
+
+[media_profile]
+extensions = [".gba"]
+requires_media = true
+supports_saves = true
+
+[presentation]
+family_label = "Game Boy Advance"
+
+[licence]
+# Applies only to files without a header. The repository's LICENSE is the
+# GPL version 2 text with no version statement of its own; the core's one
+# licence notice (GBA.sv, Robert Peip and Sorgelig) grants version 2 or any
+# later version, and GPL-2.0 section 9 lets a recipient choose any version
+# when the program names none. The header-less files are Robert Peip's core.
+default = "GPL-2.0-or-later"
+
+[[licence.overrides]]
+path = "rtl/gba_bios.vhd"
+license = "GPL-2.0-or-later"
+reason = "The built-in BIOS image is Normmatt's open-source GBA BIOS (from VBA-M's BIOS emulation), as gpSP ships it: libretro/gpsp bios/open_gba_bios.bin matches it but for 3 bytes and its README states GPL 2; VBA-M and gpSP are GPL-2.0-or-later. It holds no Nintendo BIOS code and no Nintendo logo."

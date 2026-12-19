@@ -1,0 +1,17 @@
+# Weekly upstream sync: fast-forward the master mirror, then open a
+# merge PR into fes (fes-system/fes ADR 0011 D5).
+name: FES upstream sync
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  sync:
+    uses: fes-system/fes/.github/workflows/port-sync.yml@port-workflows-v4
+    with:
+      upstream_repo: https://github.com/MiSTer-devel/GBA_MiSTer
+      mirror_branch: master
+    secrets: inherit

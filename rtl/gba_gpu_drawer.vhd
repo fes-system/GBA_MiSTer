@@ -2,7 +2,7 @@ library IEEE;
 use IEEE.std_logic_1164.all;  
 use IEEE.numeric_std.all;  
 
-library MEM;
+-- FES: no library MEM (the shell compiles every file into work): library MEM;
 
 use work.pProc_bus_gba.all;
 use work.pReg_gba_display.all;
@@ -716,7 +716,7 @@ begin
                                                                                                                                                                                                                
    iREG_BLDY                            : entity work.eProcReg_gba generic map (BLDY                         ) port map  (clk100, gb_bus, "00000"                           , REG_BLDY                          ); 
 
-   ivram_lo: entity MEM.SyncRamDualByteEnable
+   ivram_lo: entity work.SyncRamDualByteEnable -- FES: work, not MEM
    generic map
    (
       is_simu    => is_simu,
@@ -748,7 +748,7 @@ begin
       be_b       => "0000"
    );
    
-   ivram_hi: entity MEM.SyncRamDualByteEnable
+   ivram_hi: entity work.SyncRamDualByteEnable -- FES: work, not MEM
    generic map
    (
       is_simu    => is_simu,
@@ -786,7 +786,7 @@ begin
       signal ram_din_single  : std_logic_vector(7 downto 0);
    begin
       
-      ibyteram: entity MEM.SyncRamDualNotPow2
+      ibyteram: entity work.SyncRamDualNotPow2 -- FES: work, not MEM
       generic map
       (
          DATA_WIDTH => 8,
@@ -819,7 +819,7 @@ begin
       signal ram_din_single  : std_logic_vector(7 downto 0);
    begin
       
-      ibyteram: entity MEM.SyncRamDualNotPow2
+      ibyteram: entity work.SyncRamDualNotPow2 -- FES: work, not MEM
       generic map
       (
          DATA_WIDTH => 8,
@@ -851,7 +851,7 @@ begin
       signal ram_din_single  : std_logic_vector(7 downto 0);
    begin
       
-      ibyteram: entity MEM.SyncRamDualNotPow2
+      ibyteram: entity work.SyncRamDualNotPow2 -- FES: work, not MEM
       generic map
       (
          DATA_WIDTH => 8,
@@ -884,7 +884,7 @@ begin
       signal ram_din_single  : std_logic_vector(7 downto 0);
    begin
       
-      ibyteram: entity MEM.SyncRamDualNotPow2
+      ibyteram: entity work.SyncRamDualNotPow2 -- FES: work, not MEM
       generic map
       (
          DATA_WIDTH => 8,
@@ -918,7 +918,7 @@ begin
       signal ram_din_single  : std_logic_vector(7 downto 0);
    begin
       
-      ibyteram: entity MEM.SyncRamDualNotPow2
+      ibyteram: entity work.SyncRamDualNotPow2 -- FES: work, not MEM
       generic map
       (
          DATA_WIDTH => 8,
@@ -951,7 +951,7 @@ begin
       signal ram_din_single  : std_logic_vector(7 downto 0);
    begin
       
-      ibyteram: entity MEM.SyncRamDualNotPow2
+      ibyteram: entity work.SyncRamDualNotPow2 -- FES: work, not MEM
       generic map
       (
          DATA_WIDTH => 8,
@@ -983,7 +983,7 @@ begin
       signal ram_din_single  : std_logic_vector(7 downto 0);
    begin
       
-      ibyteram: entity MEM.SyncRamDualNotPow2
+      ibyteram: entity work.SyncRamDualNotPow2 -- FES: work, not MEM
       generic map
       (
          DATA_WIDTH => 8,
@@ -1698,7 +1698,7 @@ begin
    end process;
    
    -- line buffers
-   ilinebuffer_bg0: entity MEM.SyncRamDual
+   ilinebuffer_bg0: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1720,7 +1720,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_bg1: entity MEM.SyncRamDual
+   ilinebuffer_bg1: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1742,7 +1742,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_bg2: entity MEM.SyncRamDual
+   ilinebuffer_bg2: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1764,7 +1764,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_bg2_hd0: entity MEM.SyncRamDual
+   ilinebuffer_bg2_hd0: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1786,7 +1786,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_bg2_hd1: entity MEM.SyncRamDual
+   ilinebuffer_bg2_hd1: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1808,7 +1808,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_bg3: entity MEM.SyncRamDual
+   ilinebuffer_bg3: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1830,7 +1830,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_bg3_hd0: entity MEM.SyncRamDual
+   ilinebuffer_bg3_hd0: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1852,7 +1852,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_bg3_hd1: entity MEM.SyncRamDual
+   ilinebuffer_bg3_hd1: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1874,7 +1874,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_obj_color: entity MEM.SyncRamDual
+   ilinebuffer_obj_color: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1896,7 +1896,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_obj_color_hd0: entity MEM.SyncRamDual
+   ilinebuffer_obj_color_hd0: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1918,7 +1918,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_obj_color_hd1: entity MEM.SyncRamDual
+   ilinebuffer_obj_color_hd1: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 16,
@@ -1941,7 +1941,7 @@ begin
       re_b       => '1'
    );
    
-   ilinebuffer_obj_settings: entity MEM.SyncRamDual
+   ilinebuffer_obj_settings: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 3,
@@ -1963,7 +1963,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_obj_settings_hd0: entity MEM.SyncRamDual
+   ilinebuffer_obj_settings_hd0: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 3,
@@ -1985,7 +1985,7 @@ begin
       we_b       => '0',
       re_b       => '1'
    );
-   ilinebuffer_obj_settings_hd1: entity MEM.SyncRamDual
+   ilinebuffer_obj_settings_hd1: entity work.SyncRamDual -- FES: work, not MEM
    generic map
    (
       DATA_WIDTH => 3,

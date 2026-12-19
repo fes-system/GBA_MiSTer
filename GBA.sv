@@ -25,6 +25,61 @@ module emu
 	`include "sys/emu_ports.vh"
 );
 
+// FES: Quartus Pro requires a net or variable to be declared before its first
+// use; a net named in a port connection before its declaration stays a 1-bit
+// implicit net and its later assignment is dropped (Warning 16746). These are
+// upstream's declarations, moved up from where they were.
+wire  [1:0] buttons;
+wire [63:0] status;
+reg code_download, bios_download, cart_download;
+reg sram_quirk = 0;
+reg memory_remap_quirk = 0;
+reg gpio_quirk = 0;
+reg tilt_quirk = 0;
+reg solar_quirk = 0;
+reg sprite_quirk = 0;
+wire [26:2] sdram_addr;
+wire [31:0] sdram_dout1;
+wire [31:0] sdram_dout2;
+wire sdram_ack;
+wire        sdram_req;
+wire [25:2] bus_addr;
+wire [31:0] bus_din;
+wire [31:0] bus_dout;
+wire bus_ack;
+wire        bus_rd, bus_req;
+wire [31:0] sdr_sdram_dout1, sdr_sdram_dout2, sdr_bus_dout;
+wire [15:0] sdr_bram_din;
+wire        sdr_sdram_ack, sdr_bus_ack, sdr_bram_ack;
+reg        romwr_busy = 0;
+reg        rom_wr = 0;
+reg [26:0] rom_addr;
+reg [15:0] rom_dout;
+wire ss_req;
+reg  ss_ack = 0;
+wire [15:0] bram_dout;
+wire [15:0] bram_buff_out;
+reg [7:0] bram_addr;
+reg bram_req;
+wire [15:0] pixel_addr;
+wire [17:0] pixel_data;
+wire        pixel_we;
+reg  [15:0] px_addr; // FES: a variable (assigned procedurally)
+reg  [17:0] rgb;
+reg hold_reset, force_pause;
+reg [2:0] shadercolors;
+reg [1:0] desatcolors;
+reg  bk_pending  = 0;
+reg  bk_loading  = 0;
+wire extra_data_addr;
+reg [8:0] save_sz;
+reg  bk_state  = 0;
+reg [127:0] gg_code;
+reg gg_valid;
+reg gg_reset;
+reg ioctl_download_1;
+wire gg_active;
+
 assign ADC_BUS  = 'Z;
 assign {UART_RTS, UART_TXD, UART_DTR} = 0;
 assign USER_OUT = '1;
@@ -44,12 +99,8 @@ assign HDMI_BOB_DEINT = 0;
 
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 
-assign FB_EN      = status[21] || status[22];
-assign FB_FORMAT  = 5'b00110;
-assign FB_WIDTH   = 12'd480;
-assign FB_HEIGHT  = 12'd320;
-assign FB_STRIDE  = 0;
-assign FB_FORCE_BLANK = 0;
+// FES: no 2x resolution framebuffer: it lives in DDRAM, which the shell does
+// not offer yet, and the shell builds no MISTER_FB ports.
 
 
 ///////////////////////  CLOCK/RESET  ///////////////////////////////////
@@ -78,8 +129,8 @@ wire reset = RESET | buttons[1] | status[0] | cart_download | bk_loading | hold_
 
 `include "build_id.v"
 parameter CONF_STR = {
-	"GBA;SS3E000000:80000;",
-	"FS,GBA,Load,300C0000;",
+	"GBA;;", // FES: no savestate memory (it lives in DDRAM)
+	"FS,GBA;", // FES: the ROM comes through ioctl into SDRAM, not loaded into DDRAM
 	"-;",
 	"C,Cheats;",
 	"H1O[6],Cheats Enabled,Yes,No;",
@@ -88,23 +139,16 @@ parameter CONF_STR = {
 	"D0R[13],Save Backup RAM;",
 	"D0O[23],Autosave,Off,On;",
 	"D0-;",
-	"O[36],Savestates to SDCard,On,Off;",
-	"O[43],Autoincrement Slot,Off,On;",
-	"O[38:37],Savestate Slot,1,2,3,4;",
-	"h4H3R[17],Save state (Alt-F1);",
-	"h4H3R[18],Restore state (F1);",
-	"-;",
+	// FES: no savestate options (savestates live in DDRAM)
 	"P1,Video & Audio;",
 	"P1-;",
-	"P1O[33:32],Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
-	"P1O[4:2],Scandoubler Fx,None,HQ2x,CRT 25%,CRT 50%,CRT 75%;",
-	"P1O[35:34],Scale,Normal,V-Integer,Narrower HV-Integer,Wider HV-Integer;",
+	"P1O[33:32],Aspect ratio,Original,Full Screen;", // FES: no ARC, scandoubler effects or scale; FES places the picture
 	"P1-;",
 	"P1O[26:24],Modify Colors,Off,GBA 2.2,GBA 1.6,NDS 1.6,VBA 1.4,75%,50%,25%;",
 	"P1-;",
 	"P1O[39],Sync core to video,On,Off;",
 	"P1O[10:9],Flickerblend,Off,Blend,30Hz;",
-	"P1O[22:21],2XResolution,Off,Background,Sprites,Both;",
+	// FES: no 2XResolution (its framebuffer lives in DDRAM)
 	"P1O[20],Spritelimit,Off,On;",
 	"P1-;",
 	"P1O[8:7],Stereo Mix,None,25%,50%,100%;",
@@ -118,9 +162,8 @@ parameter CONF_STR = {
 
 	"P3,Miscellaneous;",
 	"P3-;",
-	"P3O[15:14],Storage,Auto,SDRAM,DDR3;",
-	"D5P3O[5],Pause when OSD is open,Off,On;",
-	"P3O[27],Rewind Capture,Off,On;",
+	// FES: no Storage choice (always SDRAM) and no Rewind Capture (DDRAM)
+	"P3O[5],Pause when OSD is open,Off,On;",
 	"P3-;",
 	"P3-,Only Romhacks or Crash!;",
 	"P3O[40],GPIO HACK(RTC+Rumble),Off,On;",
@@ -128,29 +171,12 @@ parameter CONF_STR = {
 
 	"- ;",
 	"R0,Reset;",
-	"J1,A,B,L,R,Select,Start,FastForward,Rewind,Savestates;",
-	"jn,A,B,L,R,Select,Start,X,X;",
-	"I,",
-	"Load=DPAD Up|Save=Down|Slot=L+R,",
-	"Active Slot 1,",
-	"Active Slot 2,",
-	"Active Slot 3,",
-	"Active Slot 4,",
-	"Save to state 1,",
-	"Restore state 1,",
-	"Save to state 2,",
-	"Restore state 2,",
-	"Save to state 3,",
-	"Restore state 3,",
-	"Save to state 4,",
-	"Restore state 4,",
-	"Rewinding...;",
+	"J1,A,B,L,R,Select,Start,FastForward;", // FES: no Rewind or Savestates buttons, no savestate info strings
+	"jn,A,B,L,R,Select,Start,X;",
 	"V,v",`BUILD_DATE
 };
 
-wire  [1:0] buttons;
-wire [63:0] status;
-wire [15:0] status_menumask = {~solar_quirk, status[27], cart_loaded, |cart_type, force_turbo, ~gg_active, ~bk_ena};
+wire [15:0] status_menumask = {~solar_quirk, 1'b0, cart_loaded, |cart_type, force_turbo, ~gg_active, ~bk_ena}; // FES: bit 5 was Rewind Capture
 wire        forced_scandoubler;
 reg  [31:0] sd_lba;
 reg         sd_rd = 0;
@@ -175,14 +201,12 @@ wire [15:0] joy;
 wire [15:0] joy_unmod;
 wire [10:0] ps2_key;
 
-wire [21:0] gamma_bus;
-wire [15:0] sdram_sz;
 
 wire [15:0] joystick_analog_0;
 
 wire [32:0] RTC_time;
 
-wire [63:0] status_in = cart_download ? {status[63:39],ss_slot,status[36:19],3'b000,status[15:0]} : {status[63:39],ss_slot,status[36:19],2'b00,status[16:0]};
+wire [63:0] status_in = cart_download ? {status[63:19],3'b000,status[15:0]} : {status[63:19],2'b00,status[16:0]}; // FES: no savestate slot
 
 hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 (
@@ -198,10 +222,8 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 
 	.status(status),
 	.status_in(status_in),
-	.status_set(cart_download | statusUpdate),
+	.status_set(cart_download), // FES: no savestate_ui
 	.status_menumask(status_menumask),
-	.info_req(ss_info_req),
-	.info(ss_info),
 
 	.ioctl_addr(ioctl_addr),
 	.ioctl_dout(ioctl_dout),
@@ -225,17 +247,14 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 	.img_readonly(img_readonly),
 	.img_size(img_size),
 
-	.sdram_sz(sdram_sz),
-	.gamma_bus(gamma_bus),
 
    .joystick_l_analog_0(joystick_analog_0)
 );
 
-assign joy = joy_unmod[12] ? 16'b0 : joy_unmod;
+assign joy = joy_unmod; // FES: no Savestates button (bit 12)
 
 //////////////////////////  ROM DETECT  /////////////////////////////////
 
-reg code_download, bios_download, cart_download;
 always @(posedge clk_sys) begin
 	code_download <= ioctl_download & &ioctl_index;
 	bios_download <= ioctl_download & !ioctl_index;
@@ -253,8 +272,10 @@ always @(posedge clk_sys) begin
 	old_download <= cart_download;
 	if (old_download & ~cart_download) last_addr <= ioctl_addr;
 
+	// FES: detection now runs while the ROM streams, so its result is cleared
+	// when the download starts, not when it ends.
+	if (ioctl_download && ~ioctl_download_1 && ioctl_index == 1) flash_1m <= 0;
 	if (~ioctl_download && ioctl_download_1 && ioctl_index == 1) begin
-		flash_1m <= 0;
 		cart_type <= ioctl_index[7:6];
 		cart_loaded <= 1;
 	end
@@ -286,35 +307,8 @@ end
 
 ///////////////////////////  SAVESTATE  /////////////////////////////////
 
-wire [1:0] ss_slot;
-wire [7:0] ss_info;
-wire ss_save, ss_load, ss_info_req;
-wire statusUpdate;
-
-savestate_ui savestate_ui
-(
-	.clk            (clk_sys       ),
-	.ps2_key        (ps2_key[10:0] ),
-	.allow_ss       (cart_loaded   ),
-	.joySS          (joy_unmod[12] ),
-	.joyRight       (joy_unmod[0]  ),
-	.joyLeft        (joy_unmod[1]  ),
-	.joyDown        (joy_unmod[2]  ),
-	.joyUp          (joy_unmod[3]  ),
-	.joyStart       (joy_unmod[9]  ),
-	.joyRewind      (joy_unmod[11] ),
-	.rewindEnable   (status[27]    ),
-	.status_slot    (status[38:37] ),
-	.autoincslot    (status[43]    ),
-	.OSD_saveload   (status[18:17] ),
-	.ss_save        (ss_save       ),
-	.ss_load        (ss_load       ),
-	.ss_info_req    (ss_info_req   ),
-	.ss_info        (ss_info       ),
-	.statusUpdate   (statusUpdate  ),
-	.selected_slot  (ss_slot       )
-);
-defparam savestate_ui.INFO_TIMEOUT_BITS = 27;
+// FES: no savestates or rewind until the shell offers DDRAM, where upstream
+// keeps them: no savestate_ui, and gba_top never saves or loads a state.
 
 ////////////////////////////  SYSTEM  ///////////////////////////////////
 
@@ -348,7 +342,7 @@ always @(posedge clk_sys) begin : ffwd
 	end
 
 	fast_forward <= (joy[10] | ff_latch) & ~force_turbo;
-	pause <= force_pause | (status[5] & OSD_STATUS & ~status[27]); // pause from "sync to core" or "pause in osd", but not if rewind capture is on
+	pause <= force_pause | (status[5] & OSD_STATUS); // pause from "sync to core" or "pause in osd" (FES: no rewind capture)
 	cpu_turbo <= ((status[16] & ~fast_forward) | force_turbo) & ~pause;
 end
 
@@ -385,7 +379,7 @@ gba_top
 gba
 (
 	.clk100(clk_sys),
-	.GBA_on(~reset && ~romcopy_active),  // switching from off to on = reset
+	.GBA_on(~reset && ~romwr_busy),      // switching from off to on = reset (FES: held off until the ROM's last write is done)
 	.GBA_lockspeed(~fast_forward),       // 1 = 100% speed, 0 = max speed
 	.GBA_cputurbo(cpu_turbo),
 	.GBA_flash_1m(flash_1m),          // 1 when string "FLASH1M_V" is anywhere in gamepak
@@ -397,20 +391,20 @@ gba
 	.SramFlashEnable(~sram_quirk),
 	.memory_remap(memory_remap_quirk),
 	.matrix_mapper(last_addr[26]),
-   .increaseSSHeaderCount(!status[36]),
-   .save_state(ss_save),
-   .load_state(ss_load),
+   .increaseSSHeaderCount(1'b0),      // FES: no savestates
+   .save_state(1'b0),
+   .load_state(1'b0),
    .interframe_blend(status[10:9]),
    .maxpixels(status[20] | sprite_quirk),
-   .hdmode2x_bg(status[21]),
-   .hdmode2x_obj(status[22]),
+   .hdmode2x_bg(1'b0),               // FES: no 2x framebuffer (DDRAM)
+   .hdmode2x_obj(1'b0),
    .shade_mode(shadercolors),
 	.specialmodule(gpio_quirk | status[40]),
 	.solar_in(status[31:29]),
 	.tilt(tilt_quirk),
-   .rewind_on(status[27]),
-   .rewind_active(status[27] & joy[11]),
-   .savestate_number(ss_slot),
+   .rewind_on(1'b0),                 // FES: no rewind (DDRAM)
+   .rewind_active(1'b0),
+   .savestate_number(0),
 
    .RTC_timestampNew(RTC_time[32]),
    .RTC_timestampIn(RTC_time[31:0]),
@@ -440,13 +434,15 @@ gba
 	.bus_out_ena(bus_req),            // one cycle high for each action
 	.bus_out_done(bus_ack),           // should be one cycle high when write is done or read value is valid
 
-   .SAVE_out_Din(ss_din),            // data read from savestate
-   .SAVE_out_Dout(ss_dout),          // data written to savestate
-   .SAVE_out_Adr(ss_addr),           // all addresses are DWORD addresses!
-   .SAVE_out_rnw(ss_rnw),            // read = 1, write = 0
-   .SAVE_out_ena(ss_req),            // one cycle high for each action
-   .SAVE_out_be(ss_be),              
-   .SAVE_out_done(ss_ack),           // should be one cycle high when write is done or read value is valid
+   // FES: the savestate memory was DDRAM; nothing saves or loads a state, and
+   // a stray request is answered at once so the core never waits on it.
+   .SAVE_out_Din(),
+   .SAVE_out_Dout(64'd0),
+   .SAVE_out_Adr(),
+   .SAVE_out_rnw(),
+   .SAVE_out_ena(ss_req),
+   .SAVE_out_be(),
+   .SAVE_out_done(ss_ack),
 
 	.save_eeprom(save_eeprom),
 	.save_sram(save_sram),
@@ -475,13 +471,14 @@ gba
 	.pixel_out_data(pixel_data),      // RGB data for framebuffer
 	.pixel_out_we(pixel_we),          // new pixel for framebuffer
 
-   .largeimg_out_base(FB_BASE),
-   .largeimg_out_addr(fb_addr),
-   .largeimg_out_data(fb_din),
-   .largeimg_out_req(fb_req),
-   .largeimg_out_done(fb_ack),
-   .largeimg_newframe(FB_VBL),
-   .largeimg_singlebuf(FB_LL),
+   // FES: no 2x framebuffer (DDRAM); hdmode2x is off, so nothing is drawn to it.
+   .largeimg_out_base(),
+   .largeimg_out_addr(),
+   .largeimg_out_data(),
+   .largeimg_out_req(),
+   .largeimg_out_done(1'b0),
+   .largeimg_newframe(1'b0),
+   .largeimg_singlebuf(1'b0),
 
 	.sound_out_left(GBA_AUDIO_L),
 	.sound_out_right(GBA_AUDIO_R)
@@ -492,16 +489,11 @@ assign AUDIO_R = (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_R;
 
 ////////////////////////////  QUIRKS  //////////////////////////////////
 
-reg sram_quirk = 0;            // game tries to use SRAM as emulation detection. This bit forces to pretent we have no SRAM
-reg memory_remap_quirk = 0;    // game uses memory mirroring, e.g. access 4Mbyte but is only 1 Mbyte. 
-reg gpio_quirk = 0;            // game exchanges some addresses to be GPIO lines for e.g. Solar or RTC
-reg tilt_quirk = 0;            // game exchanges some addresses to be Tilt module
-reg solar_quirk = 0;           // game has solar module
-reg sprite_quirk = 0;          // game depends on using max sprite pixels per line, otherwise glitches appear
 always @(posedge clk_sys) begin
 	reg [31:0] cart_id;
 
-	if (~ioctl_download && ioctl_download_1 && ioctl_index == 1) begin
+	// FES: cleared as the download starts; the ROM's words are scanned while it streams.
+	if (ioctl_download && ~ioctl_download_1 && ioctl_index == 1) begin
       sram_quirk         <= 0;
       memory_remap_quirk <= 0;
       gpio_quirk         <= 0;
@@ -593,36 +585,70 @@ end
 
 localparam ROM_START = (65536+131072)*4;
 
-reg sdram_en;
+// FES: always SDRAM. Upstream falls back to DDRAM for a missing SDRAM module
+// or a 64 MiB cartridge; the DE25's SDRAM chip holds any other GBA cartridge
+// above the work RAM, and the shell offers no DDRAM yet.
+
+assign sdram_dout1 = sdr_sdram_dout1; // FES: declared at the top
+assign sdram_dout2 = sdr_sdram_dout2; // FES: declared at the top
+assign sdram_ack = sdr_sdram_ack; // FES: declared at the top
+
+assign bus_dout = sdr_bus_dout; // FES: declared at the top
+assign bus_ack = sdr_bus_ack; // FES: declared at the top
+
+
+// FES: the ROM download. Upstream has Main_MiSTer write the file into DDRAM
+// (CONF_STR "Load,300C0000") and then copies it into SDRAM. FES sends the file
+// through ioctl, so each pair of 16-bit words goes straight into SDRAM through
+// channel 2 (as upstream's copy did), with ioctl_wait held until the write is
+// done. rom_wr, rom_addr and rom_dout carry the words to the FLASH1M_V and
+// quirk detection, as upstream's copy rebuilt them.
+reg [26:0] romwr_addr;
+reg [31:0] romwr_data;
+reg        romwr_req = 0;
+reg        romwr_half = 0;
+reg        cart_download_1 = 0;
+
 always @(posedge clk_sys) begin
-   if(reset) sdram_en <= (!status[15:14]) ? |sdram_sz[2:0] : status[14];
-   
-   if (sdram_sz[1:0] == 2'b01 && last_addr[25]) sdram_en <= 1'b0; // use ddr3 if game is 32mbyte in size
-   if (last_addr[26]) sdram_en <= 1'b0; // 64MB Matrix/3D Memory carts must stay in DDR3
-   
+	romwr_req <= 0;
+	rom_wr    <= 0;
+	cart_download_1 <= cart_download;
+
+	if(cart_download & ioctl_wr) begin
+		rom_wr   <= 1;
+		rom_addr <= ioctl_addr;
+		rom_dout <= ioctl_dout;
+		if(~ioctl_addr[1]) begin
+			romwr_data[15:0] <= ioctl_dout;
+			romwr_half <= 1;
+		end
+		else begin
+			romwr_data[31:16] <= ioctl_dout;
+			romwr_addr <= {ioctl_addr[26:2], 2'b00} + ROM_START[26:0];
+			romwr_half <= 0;
+			romwr_req  <= 1;
+			romwr_busy <= 1;
+			ioctl_wait <= 1;
+		end
+	end
+
+	// A file whose size is not a multiple of four ends on a low half, at the
+	// address of this download's last write (rom_addr; last_addr is updated
+	// on this same edge, so here it still holds the previous cartridge's).
+	if(cart_download_1 & ~cart_download & romwr_half) begin
+		romwr_data[31:16] <= 16'd0;
+		romwr_addr <= {rom_addr[26:2], 2'b00} + ROM_START[26:0];
+		romwr_half <= 0;
+		romwr_req  <= 1;
+		romwr_busy <= 1;
+	end
+
+	if(sdr_bus_ack) begin
+		ioctl_wait <= 0;
+		romwr_busy <= 0;
+	end
+	if(~cart_download & ~cart_download_1) ioctl_wait <= 0;
 end
-
-
-wire [26:2] sdram_addr;
-wire [31:0] sdram_dout1 = sdram_en ? sdr_sdram_dout1 : ddr_sdram_dout1;
-wire [31:0] sdram_dout2 = sdram_en ? sdr_sdram_dout2 : ddr_sdram_dout2;
-wire        sdram_ack   = sdram_en ? sdr_sdram_ack   : ddr_sdram_ack;
-wire        sdram_req;
-
-wire [25:2] bus_addr;
-wire [31:0] bus_din;
-wire [31:0] bus_dout = sdram_en ? sdr_bus_dout : ddr_bus_dout;
-wire        bus_ack  = sdram_en ? sdr_bus_ack  : ddr_bus_ack;
-wire        bus_rd, bus_req;
-
-wire [31:0] sdr_sdram_dout1, sdr_sdram_dout2, sdr_bus_dout;
-wire [15:0] sdr_bram_din;
-wire        sdr_sdram_ack, sdr_bus_ack, sdr_bram_ack;
-
-wire [27:2] fb_addr;
-wire [63:0] fb_din;
-wire        fb_req;
-wire        fb_ack;
 
 sdram sdram
 (
@@ -633,265 +659,44 @@ sdram sdram
 	.ch1_addr({sdram_addr, 1'b0}),
 	.ch1_din(16'b0),
 	.ch1_dout({sdr_sdram_dout2, sdr_sdram_dout1}),
-	.ch1_req(sdram_req & sdram_en),
-	.ch1_rnw(cart_download ? 1'b0     : 1'b1     ),
+	.ch1_req(sdram_req),
+	.ch1_rnw(1'b1), // FES: channel 1 only reads (the ROM)
 	.ch1_ready(sdr_sdram_ack),
 
-	.ch2_addr(romcopysd_active ? romcopy_writepos[26:1]+ROM_START[26:1] : {bus_addr, 1'b0}),
-	.ch2_din(romcopysd_active ? romcopy_data : bus_din),
+	.ch2_addr(romwr_busy ? romwr_addr[26:1] : {bus_addr, 1'b0}),
+	.ch2_din(romwr_busy ? romwr_data : bus_din),
 	.ch2_dout(sdr_bus_dout),
-	.ch2_req(romcopysd_active ? romcopysd_req : ~cart_download & bus_req & sdram_en),
-	.ch2_rnw(romcopysd_active ? 1'b0 : bus_rd),
+	.ch2_req(romwr_req | (~cart_download & ~romwr_busy & bus_req)),
+	.ch2_rnw(romwr_busy ? 1'b0 : bus_rd),
 	.ch2_ready(sdr_bus_ack),
 
 	.ch3_addr({sd_lba[7:0],bram_addr}),
 	.ch3_din(bram_dout),
 	.ch3_dout(sdr_bram_din),
-	.ch3_req(bram_req & sdram_en),
+	.ch3_req(bram_req),
 	.ch3_rnw(~bk_loading || extra_data_addr),
 	.ch3_ready(sdr_bram_ack)
 );
 
-always @(posedge clk_sys) begin
-	if(cart_download) begin
-		if(ioctl_wr)  ioctl_wait <= 1;
-		if(sdram_ack) ioctl_wait <= 0;
-	end
-	else ioctl_wait <= 0;
-end
+// FES: no DDRAM: no ddram controller, savestate channel, framebuffer, its
+// gamma curves or the ROM copy from DDRAM. A savestate request (none is made)
+// is acknowledged the next clock.
+always @(posedge clk_sys) ss_ack <= ss_req;
 
-wire [31:0] ddr_sdram_dout1, ddr_sdram_dout2, ddr_bus_dout;
-wire [15:0] ddr_bram_din;
-wire        ddr_sdram_ack, ddr_bus_ack, ddr_bram_ack;
-wire [27:1] ddram_ch1_addr = romcopy_active ? {1'b0, romcopy_readpos[26:1]+ROM_START[26:1]} : {1'b0, sdram_addr, 1'b0};
-
-wire [63:0] ss_dout, ss_din;
-wire [27:2] ss_addr;
-wire [7:0]  ss_be;
-wire        ss_rnw, ss_req, ss_ack;
-
-assign DDRAM_CLK = clk_sys;
-ddram ddram
-(
-	.*,
-
-	.ch1_addr(ddram_ch1_addr),
-	.ch1_din(16'b0),
-	.ch1_dout({ddr_sdram_dout2, ddr_sdram_dout1}),
-	.ch1_req(romcopy_active ? romcopy_ddrreq : sdram_req & ~sdram_en),
-	.ch1_rnw(1'b1),
-	.ch1_ready(ddr_sdram_ack),
-
-	.ch2_addr({bus_addr, 1'b0}),
-	.ch2_din(bus_din),
-	.ch2_dout(ddr_bus_dout),
-	.ch2_req(~cart_download & bus_req & ~sdram_en),
-	.ch2_rnw(bus_rd),
-	.ch2_ready(ddr_bus_ack),
-
-	.ch3_addr({sd_lba[7:0],bram_addr}),
-	.ch3_din(bram_dout),
-	.ch3_dout(ddr_bram_din),
-	.ch3_req(bram_req & ~sdram_en),
-	.ch3_rnw(~bk_loading || extra_data_addr),
-	.ch3_ready(ddr_bram_ack),
-
-	.ch4_addr({ss_addr, 1'b0}),
-	.ch4_din(ss_din),
-	.ch4_dout(ss_dout),
-	.ch4_req(ss_req),
-	.ch4_rnw(ss_rnw),
-	.ch4_be(ss_be),
-	.ch4_ready(ss_ack),
-   
-   .ch5_addr({fb_addr, 1'b0}),
-   .ch5_din(gamma_en ? fb_gamma_din : fb_din),
-   .ch5_req(fb_ddr3_req),
-   .ch5_ready(fb_ack)
-   
-);
-
-// gamma for 2x rendering
-(* ramstyle="no_rw_check" *) reg [7:0] gamma_curve_r1[256];
-(* ramstyle="no_rw_check" *) reg [7:0] gamma_curve_g1[256];
-(* ramstyle="no_rw_check" *) reg [7:0] gamma_curve_b1[256];
-(* ramstyle="no_rw_check" *) reg [7:0] gamma_curve_r2[256];
-(* ramstyle="no_rw_check" *) reg [7:0] gamma_curve_g2[256];
-(* ramstyle="no_rw_check" *) reg [7:0] gamma_curve_b2[256];
-
-wire       gamma_en = gamma_bus[19];
-wire       gamma_wr = gamma_bus[18];
-wire [9:0] gamma_wr_addr = gamma_bus[17:8];
-wire [7:0] gamma_value = gamma_bus[7:0];
-
-reg [63:0] fb_gamma_din;
-reg        fb_ddr3_req;
-
-wire [7:0] gamma_index_r1 = fb_din[ 7: 0];
-wire [7:0] gamma_index_g1 = fb_din[15: 8];
-wire [7:0] gamma_index_b1 = fb_din[23:16];
-
-wire [7:0] gamma_index_r2 = fb_din[39:32];
-wire [7:0] gamma_index_g2 = fb_din[47:40];
-wire [7:0] gamma_index_b2 = fb_din[55:48];
-
-always @(posedge clk_sys) begin
-
-   if (gamma_wr) begin
-      case(gamma_wr_addr[9:8])
-         0: begin gamma_curve_r1[gamma_wr_addr[7:0]] <= gamma_value; gamma_curve_r2[gamma_wr_addr[7:0]] <= gamma_value; end
-         1: begin gamma_curve_g1[gamma_wr_addr[7:0]] <= gamma_value; gamma_curve_g2[gamma_wr_addr[7:0]] <= gamma_value; end
-         2: begin gamma_curve_b1[gamma_wr_addr[7:0]] <= gamma_value; gamma_curve_b2[gamma_wr_addr[7:0]] <= gamma_value; end
-      endcase
-   end
-
-   fb_gamma_din[ 7: 0] <= gamma_curve_r1[gamma_index_r1];
-   fb_gamma_din[15: 8] <= gamma_curve_g1[gamma_index_g1];
-   fb_gamma_din[23:16] <= gamma_curve_b1[gamma_index_b1];
-   fb_gamma_din[31:24] <= 8'd0;
-   fb_gamma_din[39:32] <= gamma_curve_r2[gamma_index_r2];
-   fb_gamma_din[47:40] <= gamma_curve_g2[gamma_index_g2];
-   fb_gamma_din[55:48] <= gamma_curve_b2[gamma_index_b2];
-   fb_gamma_din[63:56] <= 8'd0;
- 
-   fb_ddr3_req  <= fb_req;                 
-end
-
-///////////////// copy rom data from ddrram to sdram
-
-localparam STATE_ROMCOPY_IDLE = 0;
-localparam STATE_ROMCOPY_READ = 1;
-localparam STATE_ROMCOPY_WAIT = 2;
-localparam STATE_ROMCOPY_ACK  = 3;
-reg[1:0]  romcopy_state = 0;
-reg       romcopy_active = 0;
-reg[26:0] romcopy_size;
-reg[26:0] romcopy_readpos; 
-reg       romcopy_ddrreq = 0; 
-
-always @(posedge clk_sys) begin
-
-   romcopy_ddrreq <= 0;
-
-	case (romcopy_state)
-      STATE_ROMCOPY_IDLE : begin
-         if (~ioctl_download && ioctl_download_1 && ioctl_index == 1) begin
-            romcopy_state   <= STATE_ROMCOPY_READ;
-            romcopy_size    <= ioctl_addr;
-            romcopy_readpos <= 0;
-            romcopy_active  <= 1;
-         end
-      end
-      
-      STATE_ROMCOPY_READ : begin
-         if (romcopy_readpos >= romcopy_size) begin
-            romcopy_state  <= STATE_ROMCOPY_IDLE;
-            romcopy_active <= 0;
-         end else begin 
-            romcopy_ddrreq <= 1;
-            romcopy_state  <= STATE_ROMCOPY_WAIT;
-         end
-      end
-      
-      STATE_ROMCOPY_WAIT : begin
-         if (ddr_sdram_ack) begin
-            romcopy_readpos <= romcopy_readpos + 4'd8;
-            romcopy_state   <= STATE_ROMCOPY_ACK; 
-         end
-      end
-      
-      STATE_ROMCOPY_ACK : begin
-         if (romcopysd_state == STATE_ROMCOPYSD_IDLE) begin
-            romcopy_state <= STATE_ROMCOPY_READ;
-         end
-      end
-   endcase
-end
-
-localparam STATE_ROMCOPYSD_IDLE   = 0;
-localparam STATE_ROMCOPYSD_WAIT1  = 1;
-localparam STATE_ROMCOPYSD_WAIT2  = 2;
-reg[1:0]   romcopysd_state = 0;
-reg[26:0]  romcopy_writepos; 
-reg        romcopysd_active = 0;
-reg        romcopysd_req = 0; 
-reg[31:0]  romcopy_data; 
-reg[31:0]  romcopy_datanext; 
-
-reg [2:0]  rom_state;
-reg [26:0] rom_addr;
-reg [26:0] rom_addrnext;
-reg [15:0] rom_dout;
-reg [63:0] rom_data;
-reg        rom_wr = 0;
-
-always @(posedge clk_sys) begin
-
-   romcopysd_req <= 0;
-
-	case (romcopysd_state)
-      STATE_ROMCOPYSD_IDLE : begin
-         if (ioctl_download && ~ioctl_download_1 && ioctl_index == 1) begin
-            romcopy_writepos <= 0;
-         end
-         if (romcopy_state == STATE_ROMCOPY_ACK) begin
-            romcopysd_state  <= STATE_ROMCOPYSD_WAIT1;
-            romcopysd_active <= 1;
-            romcopysd_req    <= sdram_en;
-            romcopy_data     <= ddr_sdram_dout1;
-            romcopy_datanext <= ddr_sdram_dout2;
-            
-            rom_state        <= 4;
-            rom_data         <= {ddr_sdram_dout2, ddr_sdram_dout1};
-            rom_addrnext     <= romcopy_writepos;
-         end
-      end
-      
-      STATE_ROMCOPYSD_WAIT1 : begin
-         if (sdr_bus_ack || ~sdram_en) begin
-            romcopy_writepos <= romcopy_writepos + 3'd4;
-            romcopysd_state  <= STATE_ROMCOPYSD_WAIT2;
-            romcopysd_req    <= sdram_en;
-            romcopy_data     <= romcopy_datanext;
-         end
-      end
-      
-      STATE_ROMCOPYSD_WAIT2 : begin
-         if (sdr_bus_ack || ~sdram_en) begin
-            romcopy_writepos <= romcopy_writepos + 3'd4;
-            romcopysd_state  <= STATE_ROMCOPYSD_IDLE;
-            romcopysd_active <= 0;
-         end
-      end
-   endcase
-   
-   // rebuild download bus for flash1M and quirk detection 
-   rom_wr <= 0;
-   if (rom_state > 0) begin
-      rom_state     <= rom_state - 1'd1;
-      rom_wr        <= 1;
-      rom_dout      <= rom_data[15:0];
-      rom_addr      <= rom_addrnext;
-      rom_addrnext  <= rom_addrnext + 2'd2;
-      rom_data      <= {16'b0, rom_data[63:16]};
-   end
-end
+assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_DIN, DDRAM_BE, DDRAM_RD, DDRAM_WE} = '0;
 
 /////////////////
 
 wire [127:0] time_din_h = {32'd0, time_din, "RT"};
-wire [15:0] bram_dout;
-wire [15:0] bram_din = sdram_en ? sdr_bram_din : ddr_bram_din;
-wire        bram_ack = sdram_en ? sdr_bram_ack : ddr_bram_ack;
+wire [15:0] bram_din = sdr_bram_din; // FES: always SDRAM
+wire        bram_ack = sdr_bram_ack;
 assign sd_buff_din = extra_data_addr ? (time_din_h[{sd_buff_addr[2:0], 4'b0000} +: 16]) : bram_buff_out;
-wire [15:0] bram_buff_out;
 
 altsyncram	altsyncram_component
 (
 	.address_a (bram_addr),
 	.address_b (sd_buff_addr),
-	.clock0 (clk_sys),
-	.clock1 (clk_sys),
+	.clock0 (clk_sys), // FES: no clock1 (port b registers on clock0; Quartus Pro refuses a connected unused clock1)
 	.data_a (bram_din),
 	.data_b (sd_buff_dout),
 	.wren_a (~bk_loading & bram_ack),
@@ -901,17 +706,16 @@ altsyncram	altsyncram_component
 	.byteena_a (1'b1),
 	.byteena_b (1'b1),
 	.clocken0 (1'b1),
-	.clocken1 (1'b1),
 	.rden_a (1'b1),
 	.rden_b (1'b1)
 );
 defparam
-	altsyncram_component.address_reg_b = "CLOCK1",
+	altsyncram_component.address_reg_b = "CLOCK0", // FES: Agilex 5 has no two-clock true dual port; both clocks were clk_sys
 	altsyncram_component.clock_enable_input_a = "BYPASS",
 	altsyncram_component.clock_enable_input_b = "BYPASS",
 	altsyncram_component.clock_enable_output_a = "BYPASS",
 	altsyncram_component.clock_enable_output_b = "BYPASS",
-	altsyncram_component.indata_reg_b = "CLOCK1",
+	altsyncram_component.indata_reg_b = "CLOCK0",
 	altsyncram_component.intended_device_family = "Cyclone V",
 	altsyncram_component.lpm_type = "altsyncram",
 	altsyncram_component.numwords_a = 256,
@@ -922,20 +726,18 @@ defparam
 	altsyncram_component.outdata_reg_a = "UNREGISTERED",
 	altsyncram_component.outdata_reg_b = "UNREGISTERED",
 	altsyncram_component.power_up_uninitialized = "FALSE",
-	altsyncram_component.read_during_write_mode_port_a = "NEW_DATA_NO_NBE_READ",
-	altsyncram_component.read_during_write_mode_port_b = "NEW_DATA_NO_NBE_READ",
+	altsyncram_component.read_during_write_mode_port_a = "NEW_DATA_WITH_NBE_READ", // FES: Agilex 5 has no NO_NBE read; there are no byte enables
+	altsyncram_component.read_during_write_mode_port_b = "NEW_DATA_WITH_NBE_READ",
 	altsyncram_component.widthad_a = 8,
 	altsyncram_component.widthad_b = 8,
 	altsyncram_component.width_a = 16,
 	altsyncram_component.width_b = 16,
 	altsyncram_component.width_byteena_a = 1,
 	altsyncram_component.width_byteena_b = 1,
-	altsyncram_component.wrcontrol_wraddress_reg_b = "CLOCK1";
+	altsyncram_component.wrcontrol_wraddress_reg_b = "CLOCK0";
 
-reg [7:0] bram_addr;
 reg bram_tx_start;
 reg bram_tx_finish;
-reg bram_req;
 
 always @(posedge clk_sys) begin
 	reg state;
@@ -961,9 +763,6 @@ end
 
 ////////////////////////////  VIDEO  ////////////////////////////////////
 
-wire [15:0] pixel_addr;
-wire [17:0] pixel_data;
-wire        pixel_we;
 
 reg vsync;
 always @(posedge clk_sys) begin
@@ -979,13 +778,10 @@ reg [17:0] vram[38400];
 always @(posedge clk_sys) if(pixel_we) vram[pixel_addr] <= pixel_data;
 always @(posedge CLK_VIDEO) rgb <= vram[px_addr];
 
-wire [15:0] px_addr;
-reg  [17:0] rgb;
 wire sync_core = ~status[39];
 
 reg hs, vs, hbl, vbl, ce_pix;
 reg [5:0] r,g,b;
-reg hold_reset, force_pause;
 reg [13:0] force_pause_cnt;
 
 always @(posedge CLK_VIDEO) begin
@@ -1064,11 +860,7 @@ always @(posedge CLK_VIDEO) begin
 end
 
 assign VGA_F1 = 0;
-assign VGA_SL = sl[1:0];
-
-wire [2:0] scale = status[4:2];
-wire [2:0] sl = scale ? scale - 1'd1 : 3'd0;
-wire       scandoubler = (scale || forced_scandoubler);
+assign VGA_SL = 2'd0; // FES: no scanline effect (FES draws its own)
 
 wire [7:0] r_in = {r,r[5:4]};
 wire [7:0] g_in = {g,g[5:4]};
@@ -1077,7 +869,7 @@ wire [7:0] b_in = {b,b[5:4]};
 //wire [7:0] luma = r_in[7:3] + g_in[7:1] + g_in[7:2] + b_in[7:3];
 wire [7:0] luma = r_in[7:2] + g_in[7:1] + g_in[7:3] + b_in[7:3];
 
-wire [7:0] r_out, g_out, b_out;
+logic [7:0] r_out, g_out, b_out; // FES: variables (assigned in always_comb)
 always_comb begin
 	case(desatcolors)
 		0: begin
@@ -1103,8 +895,6 @@ always_comb begin
 	endcase
 end
 
-reg [2:0] shadercolors;
-reg [1:0] desatcolors;
 always @(posedge clk_sys) begin
 	if(status[26:24] < 5) begin
       shadercolors = status[26:24];
@@ -1116,33 +906,35 @@ always @(posedge clk_sys) begin
    end
 end
 
-video_mixer #(.LINE_LENGTH(520), .GAMMA(1)) video_mixer
-(
-	.*,
-	.hq2x(scale==1),
-	.freeze_sync(),
-	.HSync(hs),
-	.VSync(vs),
-	.HBlank(hbl),
-	.VBlank(vbl),
-	.R(r_out),
-	.G(g_out),
-	.B(b_out)
-);
+// FES: FES scales and places the picture itself, so the core gives the shell
+// its native 240x160 picture, registered on its pixel enable, and its aspect
+// ratio, in place of video_mixer (scandoubler, hq2x, gamma) and video_freak
+// (scale). Full screen is a zero ratio, as upstream's. ce_pix is a one-clock
+// pulse on CLK_VIDEO, so CE_PIXEL follows it a clock later with the word it
+// marks.
+reg        vid_ce;
+reg  [7:0] vid_r, vid_g, vid_b;
+reg        vid_hs, vid_vs, vid_de;
+always @(posedge CLK_VIDEO) begin
+	vid_ce <= ce_pix;
+	if (ce_pix) begin
+		{vid_r, vid_g, vid_b} <= {r_out, g_out, b_out};
+		{vid_hs, vid_vs} <= {hs, vs};
+		vid_de <= ~(hbl | vbl);
+	end
+end
+assign CE_PIXEL = vid_ce;
+assign {VGA_R, VGA_G, VGA_B} = {vid_r, vid_g, vid_b};
+assign {VGA_HS, VGA_VS, VGA_DE} = {vid_hs, vid_vs, vid_de};
 
 wire [1:0] ar = status[33:32];
-video_freak video_freak
-(
-	.*,
-	.VGA_DE_IN(VGA_DE),
-	.VGA_DE(),
-
-	.ARX((!ar) ? 12'd3 : (ar - 1'd1)),
-	.ARY((!ar) ? 12'd2 : 12'd0),
-	.CROP_SIZE(0),
-	.CROP_OFF(0),
-	.SCALE(status[35:34])
-);
+reg [12:0] arx, ary;
+always @(posedge CLK_VIDEO) begin
+	arx <= ar[0] ? 13'd0 : 13'd3;
+	ary <= ar[0] ? 13'd0 : 13'd2;
+end
+assign VIDEO_ARX = arx;
+assign VIDEO_ARY = ary;
 
 
 /////////////////////////  STATE SAVE/LOAD  /////////////////////////////
@@ -1152,19 +944,16 @@ wire bk_autosave = status[23];
 wire bk_write    = (save_eeprom|save_sram|save_flash) && bus_req;
 
 reg  bk_ena      = 0;
-reg  bk_pending  = 0;
-reg  bk_loading  = 0;
 
 reg bk_record_rtc = 0;
 
-wire extra_data_addr = sd_lba[8:0] > save_sz;
+assign extra_data_addr = sd_lba[8:0] > save_sz; // FES: declared at the top
 
 always @(posedge clk_sys) begin
 	if (bk_write)      bk_pending <= 1;
 	else if (bk_state) bk_pending <= 0;
 end
 reg use_img;
-reg [8:0] save_sz;
 
 always @(posedge clk_sys) begin : size_block
 	reg old_downloading;
@@ -1189,11 +978,11 @@ always @(posedge clk_sys) begin : size_block
 	bk_ena <= |save_sz;
 end
 
-reg  bk_state  = 0;
 wire bk_save_a = OSD_STATUS & bk_autosave;
 
+// FES: at module scope, where Quartus Pro keeps their initial values (Warning 16754).
+reg old_load = 0, old_save = 0, old_save_a = 0, old_ack;
 always @(posedge clk_sys) begin
-	reg old_load = 0, old_save = 0, old_save_a = 0, old_ack;
 	reg [1:0] state;
 
 	old_load   <= bk_load;
@@ -1285,11 +1074,6 @@ end
 //  127:96          95:64         63:32         31:0
 // Integer values are in BIG endian byte order, so it up to the loader
 // or generator of the code to re-arrange them correctly.
-reg [127:0] gg_code;
-reg gg_valid;
-reg gg_reset;
-reg ioctl_download_1;
-wire gg_active;
 always_ff @(posedge clk_sys) begin
 
    gg_reset <= 0;

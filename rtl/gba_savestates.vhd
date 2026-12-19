@@ -2,7 +2,7 @@ library IEEE;
 use IEEE.std_logic_1164.all;  
 use IEEE.numeric_std.all;     
 
-library MEM;
+-- FES: no library MEM (the shell compiles every file into work): library MEM;
 
 use work.pProc_bus_gba.all;
 
@@ -166,7 +166,7 @@ begin
       signal registerram_dout_single : std_logic_vector(7 downto 0);
       signal registerram_din_single  : std_logic_vector(7 downto 0);
    begin
-      iregisterram: entity MEM.SyncRamDual
+      iregisterram: entity work.SyncRamDual -- FES: work, not MEM
       generic map
       (
          DATA_WIDTH => 8,
