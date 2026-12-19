@@ -5,5 +5,5 @@ on:
     branches: [fes]
 jobs:
   pin:
-    uses: fes-system/fes/.github/workflows/port-pin.yml@port-workflows-v4
+    uses: fes-system/fes/.github/workflows/port-pin.yml@port-workflows-v5
     secrets: inherit

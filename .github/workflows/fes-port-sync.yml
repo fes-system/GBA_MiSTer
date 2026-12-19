@@ -10,7 +10,7 @@ permissions:
   pull-requests: write
 jobs:
   sync:
-    uses: fes-system/fes/.github/workflows/port-sync.yml@port-workflows-v4
+    uses: fes-system/fes/.github/workflows/port-sync.yml@port-workflows-v5
     with:
       upstream_repo: https://github.com/MiSTer-devel/GBA_MiSTer
       mirror_branch: master
