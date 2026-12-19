@@ -119,7 +119,6 @@ localparam STATE_IDLE_6  = 11; // FES: one more clock after a read (see STATE_RW
 // FES: at module scope, where Quartus Pro keeps its initial value (Warning 16754).
 reg  [3:0] state = STATE_STARTUP;
 
-
 always @(posedge clk) begin
 	reg [CAS_LATENCY+BURST_LENGTH:0] data_ready_delay1, data_ready_delay2, data_ready_delay3;
 
