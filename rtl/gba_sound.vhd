@@ -12,7 +12,7 @@ use work.pReg_savestates.all;
 entity gba_sound is
    generic
    (
-      turbosound          : std_logic  -- sound buffer to play sound in turbo mode without sound pitched up
+      turbosound          : integer range 0 to 1  -- sound buffer to play sound in turbo mode without sound pitched up (FES: integer; Quartus Pro passes a std_logic generic from Verilog as 'X')
    );
    port 
    (
@@ -459,7 +459,7 @@ begin
       end if;
    end process;
    
-   gturbosound : if turbosound = '1' generate
+   gturbosound : if turbosound = 1 generate
       
       signal fifo_Din   : std_logic_vector(8 downto 0);
       signal fifo_Wr    : std_logic := '0';
@@ -529,7 +529,7 @@ begin
 
    end generate;
    
-   gnoturbosound : if turbosound = '0' generate
+   gnoturbosound : if turbosound = 0 generate
    begin
    
       sound_out_left  <= std_logic_vector(resize(soundmix8_l * 16, 16)) when PSG_FIFO_Master_Enable = "1" and lockspeed = '1' else 

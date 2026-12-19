@@ -374,7 +374,7 @@ gba_top
 	.Softmap_GBA_Gamerom_ADDR(65536+131072),        //   32MB of ROM
 	.Softmap_SaveState_ADDR  (58720256),            // 65536 (64bit) -- ~512kbyte Data for SaveState (separate memory)
 	.Softmap_Rewind_ADDR     (33554432),            // 65536 qwords*64 -- 64*512 Kbyte Data for Savestates
-	.turbosound(1'b1)                               // sound buffer to play sound in turbo mode without sound pitched up (FES: 1'b1, not '1, which Quartus Pro passes to the VHDL generic as 'X' and so builds no sound output)
+	.turbosound(1)                                  // sound buffer to play sound in turbo mode without sound pitched up (FES: an integer generic; Quartus Pro passes a Verilog value to a std_logic generic as 'X', which builds no sound output)
 )
 gba
 (
