@@ -119,13 +119,18 @@ localparam STATE_IDLE_6  = 11; // FES: one more clock after a read (see STATE_RW
 // FES: at module scope, where Quartus Pro keeps its initial value (Warning 16754).
 reg  [3:0] state = STATE_STARTUP;
 
+// FES: the read word's capture register in the DQ pins' input registers, at
+// module scope where the attribute applies: at 100.66 MHz and CAS 3 the read
+// window is about a nanosecond wide, and a register in the core misses its
+// start by the route from the pins.
+(* useioff = 1 *) reg [15:0] dq_reg;
+
 always @(posedge clk) begin
 	reg [CAS_LATENCY+BURST_LENGTH:0] data_ready_delay1, data_ready_delay2, data_ready_delay3;
 
 	reg        saved_wr;
 	reg [12:0] cas_addr;
 	reg [31:0] saved_data;
-	reg [15:0] dq_reg;
 
 	reg       ch1_rq, ch2_rq, ch3_rq;
 	reg [1:0] ch;
