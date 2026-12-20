@@ -365,6 +365,7 @@ assign joy_rumble = {8'd0, rumble_reg};
 wire [15:0] GBA_AUDIO_L;
 wire [15:0] GBA_AUDIO_R;
 
+wire [31:0] dg_pc; // DIAGNOSTIC ONLY
 gba_top
 #(
    // assume: cart may have either flash or eeprom, not both! (need to verify)
@@ -480,6 +481,7 @@ gba
    .largeimg_newframe(1'b0),
    .largeimg_singlebuf(1'b0),
 
+	.debug_cpu_pc(dg_pc),             // DIAGNOSTIC ONLY
 	.sound_out_left(GBA_AUDIO_L),
 	.sound_out_right(GBA_AUDIO_R)
 );
@@ -487,7 +489,8 @@ gba
 // DIAGNOSTIC ONLY (never merge): boot probe. Eight 0.33 s slots per 2.67 s
 // frame. Slot 0 is the reference at a higher pitch; slots 1-7 sound at a
 // lower pitch when their flag is set: 1 core on, 2 reset, 3 ROM write busy,
-// 4 ROM read requested, 5 ROM read acknowledged, 6 sound non-zero, 7 pause.
+// 4 ROM read requested, 5 ROM read acknowledged, 6 sound non-zero, 7 CPU PC
+// in the BIOS (below 0x4000).
 // Flags 4-6 are "seen during the previous frame".
 (* preserve, dont_merge *) reg [27:0] dg_cnt = 0;
 (* preserve, dont_merge *) reg [2:0] dg_seen = 0, dg_last = 0;
@@ -496,7 +499,7 @@ always @(posedge clk_sys) begin
 	dg_cnt <= dg_cnt + 1'd1;
 	dg_seen <= dg_seen | {|GBA_AUDIO_L | |GBA_AUDIO_R, sdram_ack, sdram_req};
 	if (&dg_cnt) begin dg_last <= dg_seen; dg_seen <= 0; end
-	dg_flags <= {pause, dg_last, romwr_busy, reset, ~reset & ~romwr_busy, 1'b1};
+	dg_flags <= {~|dg_pc[31:14], dg_last, romwr_busy, reset, ~reset & ~romwr_busy, 1'b1};
 end
 wire [2:0]  dg_slot = dg_cnt[27:25];
 wire        dg_on   = dg_flags[dg_slot] & (dg_slot == 0 ? dg_cnt[15] : dg_cnt[17]);
