@@ -484,8 +484,25 @@ gba
 	.sound_out_right(GBA_AUDIO_R)
 );
 
-assign AUDIO_L = (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_L;
-assign AUDIO_R = (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_R;
+// DIAGNOSTIC ONLY (never merge): boot probe. Eight 0.33 s slots per 2.67 s
+// frame. Slot 0 is the reference at a higher pitch; slots 1-7 sound at a
+// lower pitch when their flag is set: 1 core on, 2 reset, 3 ROM write busy,
+// 4 ROM read requested, 5 ROM read acknowledged, 6 sound non-zero, 7 pause.
+// Flags 4-6 are "seen during the previous frame".
+(* preserve, dont_merge *) reg [27:0] dg_cnt = 0;
+(* preserve, dont_merge *) reg [2:0] dg_seen = 0, dg_last = 0;
+(* preserve, dont_merge *) reg [7:0] dg_flags = 0;
+always @(posedge clk_sys) begin
+	dg_cnt <= dg_cnt + 1'd1;
+	dg_seen <= dg_seen | {|GBA_AUDIO_L | |GBA_AUDIO_R, sdram_ack, sdram_req};
+	if (&dg_cnt) begin dg_last <= dg_seen; dg_seen <= 0; end
+	dg_flags <= {pause, dg_last, romwr_busy, reset, ~reset & ~romwr_busy, 1'b1};
+end
+wire [2:0]  dg_slot = dg_cnt[27:25];
+wire        dg_on   = dg_flags[dg_slot] & (dg_slot == 0 ? dg_cnt[15] : dg_cnt[17]);
+wire [15:0] dg_tone = dg_on ? 16'd8192 : 16'd0;
+assign AUDIO_L = dg_tone;
+assign AUDIO_R = dg_tone;
 
 ////////////////////////////  QUIRKS  //////////////////////////////////
 
