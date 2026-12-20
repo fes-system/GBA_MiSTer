@@ -206,6 +206,26 @@ wire [15:0] joystick_analog_0;
 
 wire [32:0] RTC_time;
 
+// DIAGNOSTIC ONLY (never merge): a cartridge file that starts with the
+// 16-byte header "FESBIOS1" + 8 zero bytes carries a 16 KB BIOS next, then
+// the ROM. Its BIOS part is written as an index-0 (BIOS) download and the
+// ROM part as the cartridge from address 0, so a kit test can boot a
+// private BIOS without the runtime offering a BIOS file. Without the header
+// the download passes through unchanged (the built-in open BIOS).
+wire [26:0] dgr_ioctl_addr;
+wire  [7:0] dgr_ioctl_index;
+reg  [47:0] dg_magic;
+reg         dg_bios = 0;
+always @(posedge clk_sys) begin
+	if (~ioctl_download) dg_bios <= 0;
+	else if (ioctl_wr && dgr_ioctl_index == 1 && dgr_ioctl_addr[26:3] == 0) begin
+		dg_magic <= {dg_magic[31:0], ioctl_dout};
+		if (dgr_ioctl_addr[2:0] == 3'd6 && {dg_magic, ioctl_dout} == {16'h4546, 16'h4253, 16'h4F49, 16'h3153}) dg_bios <= 1;
+	end
+end
+wire dg_in_bios = dg_bios && dgr_ioctl_addr < 27'h4010;
+assign ioctl_index = dg_in_bios ? 8'd0 : dgr_ioctl_index;
+assign ioctl_addr  = !dg_bios ? dgr_ioctl_addr : dg_in_bios ? dgr_ioctl_addr - 27'h10 : dgr_ioctl_addr - 27'h4010;
 wire [63:0] status_in = cart_download ? {status[63:19],3'b000,status[15:0]} : {status[63:19],2'b00,status[16:0]}; // FES: no savestate slot
 
 hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
@@ -225,11 +245,11 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 	.status_set(cart_download), // FES: no savestate_ui
 	.status_menumask(status_menumask),
 
-	.ioctl_addr(ioctl_addr),
+	.ioctl_addr(dgr_ioctl_addr),  // DIAGNOSTIC ONLY: through the BIOS-prefix remap
 	.ioctl_dout(ioctl_dout),
 	.ioctl_wr(ioctl_wr),
 	.ioctl_download(ioctl_download),
-	.ioctl_index(ioctl_index),
+	.ioctl_index(dgr_ioctl_index), // DIAGNOSTIC ONLY
 	.ioctl_wait(ioctl_wait),
 
 	.sd_lba('{sd_lba}),
