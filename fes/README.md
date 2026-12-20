@@ -51,6 +51,10 @@ an upstream file is marked `FES:` with its reason.
   VHDL files compile into `work` (the RTL named a library `MEM` that the shell
   does not create), and `rtl/gba.qip` lists packages first and each entity
   before the files that instantiate it.
+- The `turbosound` generic of `gba_top` and `gba_sound` is an integer, not a
+  `std_logic`: Quartus Pro passes a Verilog value to a `std_logic` generic as
+  `'X'`, which matched neither of `gba_sound`'s generate branches and so built
+  no sound output at all.
 - `GBA.sdc` keeps only the derives, as upstream's. GBA's own constraints are
   reviewed in fes as `config/port-sdc/mister.gba.sdc` and
   `config/port-sdram/mister.gba.toml`.

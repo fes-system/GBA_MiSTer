@@ -17,7 +17,7 @@ entity gba_top is
       Softmap_SaveState_ADDR   : integer; -- count:  524288    -- 512 Kbyte Data for Savestate 
       Softmap_Rewind_ADDR      : integer; -- count:  524288*64 -- 64*512 Kbyte Data for Savestates
       is_simu                  : std_logic := '0';
-      turbosound               : std_logic  -- sound buffer to play sound in turbo mode without sound pitched up
+      turbosound               : integer range 0 to 1  -- sound buffer to play sound in turbo mode without sound pitched up (FES: integer, see gba_sound)
    );
    port 
    (
