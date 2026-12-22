@@ -716,6 +716,11 @@ begin
                 
             state_execute      <= FETCH_OP;
             
+            -- FES: an interrupt on its way must not survive the reset
+            irq_calc           <= '0';
+            irq_delay          <= 0;
+            irq_triggerhold    <= '0';
+            
             -- only required for simulation, to test if e.g. drawing works, the cpu must run without doing anything
             if (is_simu = '1') then
             
@@ -2105,6 +2110,28 @@ begin
             FIQ_disable     <= SAVESTATE_FIQ_disable;    
             
             executebus      <= '0';
+            
+            -- FES: the core is switched off at any point of an instruction. What
+            -- that one left pending would run after the reset: a jump then starts
+            -- the CPU at its old target instead of the reset vector.
+            calc_done                  <= '0';
+            jump                       <= '0';
+            branchnext                 <= '0';
+            blockr15jump               <= '0';
+            bus_execute_ena            <= '0';
+            execute_writeback_calc     <= '0';
+            execute_writeback_r17      <= '0';
+            execute_writeback_userreg  <= '0';
+            execute_switchregs         <= '0';
+            execute_saveState          <= '0';
+            execute_SWI                <= '0';
+            execute_IRP                <= '0';
+            shifter_start              <= '0';
+            alu_stage                  <= ALUSTART;
+            mul_stage                  <= MULSTART;
+            data_rw_stage              <= FETCHADDR;
+            block_rw_stage             <= BLOCKFETCHADDR;
+            MSR_Stage                  <= MSR_START;
          elsif (gb_on = '1') then
       
             calc_done     <= '0';
