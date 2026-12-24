@@ -22,6 +22,7 @@ module sdram
 (
 	input             init,        // reset to initialize RAM
 	input             clk,         // clock ~100MHz
+	input             clk_capture, // FES: clk's rate, later: the DQ pins' registers take the read words on it
 
 	inout      [15:0] SDRAM_DQ,    // 16 bit bidirectional data bus (FES: a net driven from dq_out; Quartus Pro drives no inout procedurally)
 	output reg [12:0] SDRAM_A,     // 13 bit multiplexed address bus
@@ -70,8 +71,8 @@ reg        dq_oe = 0;
 assign SDRAM_DQ = dq_oe ? dq_out : 16'hZZZZ;
 
 // FES: init is the PLL's lock, asynchronous to clk: two registers take it
-// into clk before the controller uses it (fes config/port-sdc/mister.gba.sdc
-// cuts the path into the first).
+// into clk before the controller uses it (fes/port.sdc cuts the path into the
+// first).
 reg [1:0] init_sync = 2'b11;
 always @(posedge clk) init_sync <= {init_sync[0], init};
 
@@ -80,10 +81,11 @@ always @(posedge clk) init_sync <= {init_sync[0], init};
 localparam BURST_LENGTH        = 4;
 localparam BURST_CODE          = (BURST_LENGTH == 8) ? 3'b011 : (BURST_LENGTH == 4) ? 3'b010 : (BURST_LENGTH == 2) ? 3'b001 : 3'b000;  // 000=1, 001=2, 010=4, 011=8
 localparam ACCESS_TYPE         = 1'b0;     // 0=sequential, 1=interleaved
-localparam CAS_LATENCY         = 3'd3;     // 2 for < 100MHz, 3 for >100MHz (FES: 3: the core's clock is 100.66 MHz, and the DE25's chips have no CAS 2 read window there; each word is taken a clock later, read_clock 4 in fes config/port-sdram/mister.gba.toml)
+localparam CAS_LATENCY         = 3'd3;     // 2 for < 100MHz, 3 for >100MHz (FES: 3: the core's clock is 100.66 MHz, and the DE25's chips have no CAS 2 read window there; each word is taken a clock later than upstream's)
 localparam OP_MODE             = 2'b00;    // only 00 (standard operation) allowed
 localparam NO_WRITE_BURST      = 1'b1;     // 0= write burst enabled, 1=only single access write
 localparam MODE                = {3'b000, NO_WRITE_BURST, OP_MODE, CAS_LATENCY, ACCESS_TYPE, BURST_CODE};
+localparam EXT_MODE            = 13'd0;    // FES: the DE25 chips' extended mode register: full drive strength, all banks refreshed
 
 localparam sdram_startup_cycles= 14'd12100;// 100us, plus a little more, @ 100MHz
 localparam cycles_per_refresh  = 14'd780;  // (64000*100)/8192-1 Calc'd as (64ms @ 100MHz)/8192 rose
@@ -119,13 +121,25 @@ localparam STATE_IDLE_6  = 11; // FES: one more clock after a read (see STATE_RW
 // FES: at module scope, where Quartus Pro keeps its initial value (Warning 16754).
 reg  [3:0] state = STATE_STARTUP;
 
+// FES: the read word comes through the shell's capture, whose registers sit in
+// the DQ pins, not from a register in the fabric. dq_reg changes on clk's
+// falling edge, half a clock later than upstream's, and the registers below take
+// it on the same edge as before.
+wire [15:0] dq_reg;
+fes_sdram_capture #(.FALLING(1)) dq_capture
+(
+	.capture_clock(clk_capture),
+	.clock(clk),
+	.SDRAM_DQ(SDRAM_DQ),
+	.data(dq_reg)
+);
+
 always @(posedge clk) begin
 	reg [CAS_LATENCY+BURST_LENGTH:0] data_ready_delay1, data_ready_delay2, data_ready_delay3;
 
 	reg        saved_wr;
 	reg [12:0] cas_addr;
 	reg [31:0] saved_data;
-	reg [15:0] dq_reg;
 
 	reg       ch1_rq, ch2_rq, ch3_rq;
 	reg [1:0] ch;
@@ -143,8 +157,6 @@ always @(posedge clk) begin
 	data_ready_delay1 <= data_ready_delay1>>1;
 	data_ready_delay2 <= data_ready_delay2>>1;
 	data_ready_delay3 <= data_ready_delay3>>1;
-
-	dq_reg <= SDRAM_DQ;
 
 	if(data_ready_delay1[3]) ch1_dout[15:00] <= dq_reg;
 	if(data_ready_delay1[2]) ch1_dout[31:16] <= dq_reg;
@@ -189,6 +201,13 @@ always @(posedge clk) begin
 				// Now load the mode register
 				command     <= CMD_LOAD_MODE;
 				SDRAM_A     <= MODE;
+			end
+			if (refresh_count == startup_refresh_max-36 || refresh_count == startup_refresh_max-4) begin
+				// FES: and the extended one (BA = 2). The chip gives no value for
+				// it after power-on, and it sets how strongly the chip drives DQ.
+				command     <= CMD_LOAD_MODE;
+				SDRAM_A     <= EXT_MODE;
+				SDRAM_BA    <= 2'b10;
 			end
 
 			if (!refresh_count) begin

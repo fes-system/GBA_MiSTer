@@ -1,12 +1,17 @@
 # GBA (fes-system/GBA_MiSTer, branch fes), built as mister.gba. rtl/sdram.sv
 # is upstream's controller moved to CAS latency 3: the core's clock is
 # 100.66 MHz, above CAS 2's 100 MHz on every IS42/45VM16320G grade. It puts
-# READ on the pins at the clock edge where state holds STATE_RW1, starts
-# data_ready_delay at bit CAS_LATENCY + BURST_LENGTH (7) on that edge, and
-# registers SDRAM_DQ into dq_reg on every edge; a word is kept from dq_reg when
-# bit 3 is set, so the word kept is the one registered 4 clocks after READ's
-# edge. clk_sys is the PLL's outclk_0.
+# READ on the pins at the clock edge where state holds STATE_RW1. The DQ pins'
+# own registers take each word on outclk_2, clk_sys' rate 7.4 ns late, and
+# fes_sdram_capture hands it to clk_sys' falling edge 4.5 clocks after READ's
+# edge. The controller takes it from there on the fifth, as upstream's does.
+# clk_sys is the PLL's outclk_0.
+# The word was taken from a register in the fabric at 4 clocks before, with
+# 0.03 to 0.08 ns of setup from build to build. The analysis knows no board
+# delay and no load, and two of three DE25-Nano boards answer about 1 ns later
+# than it says (MegaDrive_MiSTer#4, measured 2026-12-24).
 version = 1
 cas_latency = 3
-read_clock = 4
+read_clock = 4.5
 controller_clock = 0
+capture_clock = 2

@@ -32,13 +32,19 @@ an upstream file is marked `FES:` with its reason.
   scandoubler effects, scale and the ARC aspect ratios.
 - SDRAM: upstream's controller (`rtl/sdram.sv`) at CAS latency 3, not 2. The
   core's clock is 100.66 MHz, above the DE25 chips' CAS 2 limit, and there is
-  no CAS 2 read window there. Each word is taken a clock later (read clock 4,
-  reviewed in fes `config/port-sdram/mister.gba.toml`); the GBA core waits on
-  each read's ready, so the extra clock costs only time. A read is followed by
-  one more idle clock, keeping upstream's clock between the last read word and
-  a following write's data. The controller drives `SDRAM_DQ` from a registered
-  word and enable (Quartus Pro drives no inout procedurally) and takes the PLL
-  lock through a two-register synchroniser.
+  no CAS 2 read window there. Each word is taken a clock later; the GBA core
+  waits on each read's ready, so the extra clock costs only time. A read is
+  followed by one more idle clock, keeping upstream's clock between the last
+  read word and a following write's data. The controller drives `SDRAM_DQ` from
+  a registered word and enable (Quartus Pro drives no inout procedurally) and
+  takes the PLL lock through a two-register synchroniser.
+- SDRAM read: the words come through the shell's `fes_sdram_capture`, in the DQ
+  pins' own registers, on a third PLL output 7.4 ns after `clk_sys`
+  (`fes/sdram.toml`). A register in the fabric took them 2.6 ns too early for
+  comfort: 0.03 to 0.08 ns of setup, in an analysis that knows no board delay.
+  The controller still takes each word on the same edge, so the core sees no
+  change. The start-up also loads the extended mode register of the DE25's
+  chips (full drive strength), as their data sheet's start-up sequence does.
 - Block RAM on Agilex 5: the backup RAM in `GBA.sv` and
   `rtl/SyncRamDualByteEnable.vhd`'s true dual port register both ports on
   their one clock (Agilex 5 has no two-clock true dual port) and read new data
@@ -55,6 +61,5 @@ an upstream file is marked `FES:` with its reason.
   `std_logic`: Quartus Pro passes a Verilog value to a `std_logic` generic as
   `'X'`, which matched neither of `gba_sound`'s generate branches and so built
   no sound output at all.
-- `GBA.sdc` keeps only the derives, as upstream's. GBA's own constraints are
-  reviewed in fes as `config/port-sdc/mister.gba.sdc` and
-  `config/port-sdram/mister.gba.toml`.
+- `GBA.sdc` keeps only the derives, as upstream's. GBA's own constraints are in
+  `fes/port.sdc` and `fes/sdram.toml`.
