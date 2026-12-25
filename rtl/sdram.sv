@@ -116,7 +116,19 @@ localparam STATE_IDLE_4  = 8;
 localparam STATE_IDLE_5  = 9;
 localparam STATE_RFSH    = 10;
 localparam STATE_IDLE_6  = 11; // FES: one more clock after a read (see STATE_RW1)
+localparam STATE_IDLE_7  = 12; // FES: and one more after a refresh
 
+// FES: the chips' row timing (IS42VM16320G-6, 9.93 ns a clock). ACTIVE to READ or
+// WRITE takes 2 clocks (tRCD 18 ns), ACTIVE to ACTIVE 7 (tRC 60 ns), the last word
+// of a write to ACTIVE or a refresh 4 (tWR 15 ns and tRP 18 ns, by auto-precharge),
+// and a refresh 9 (tRFC 80 ns). Upstream leaves 6, 3 and 7, and refreshes 2 clocks
+// after a write's last word, while its row is still closing.
+//
+// A refresh that is due goes behind a read of the cartridge (channel 1): its row is
+// closed by then, and the core takes longest to ask again. Behind a read of work RAM
+// the write of the same word may follow at once. If no such read comes, the refresh
+// goes when a second one is due.
+reg cart_read = 0;
 
 // FES: at module scope, where Quartus Pro keeps its initial value (Warning 16754).
 reg  [3:0] state = STATE_STARTUP;
@@ -191,18 +203,18 @@ always @(posedge clk) begin
 				SDRAM_BA    <= 2'b00;
 			end
 			if (refresh_count == startup_refresh_max-55 || refresh_count == startup_refresh_max-23) begin
-				// these refreshes need to be at least tREF (66ns) apart
+				// these refreshes need to be at least tRFC apart (FES: 80 ns, 9 clocks, upstream 8)
 				command     <= CMD_AUTO_REFRESH;
 			end
-			if (refresh_count == startup_refresh_max-47 || refresh_count == startup_refresh_max-15) begin
+			if (refresh_count == startup_refresh_max-46 || refresh_count == startup_refresh_max-14) begin
 				command     <= CMD_AUTO_REFRESH;
 			end
-			if (refresh_count == startup_refresh_max-39 || refresh_count == startup_refresh_max-7) begin
+			if (refresh_count == startup_refresh_max-37 || refresh_count == startup_refresh_max-5) begin
 				// Now load the mode register
 				command     <= CMD_LOAD_MODE;
 				SDRAM_A     <= MODE;
 			end
-			if (refresh_count == startup_refresh_max-36 || refresh_count == startup_refresh_max-4) begin
+			if (refresh_count == startup_refresh_max-34 || refresh_count == startup_refresh_max-2) begin
 				// FES: and the extended one (BA = 2). The chip gives no value for
 				// it after power-on, and it sets how strongly the chip drives DQ.
 				command     <= CMD_LOAD_MODE;
@@ -216,6 +228,7 @@ always @(posedge clk) begin
 			end
 		end
 
+		STATE_IDLE_7: state <= STATE_IDLE_6; // FES
 		STATE_IDLE_6: state <= STATE_IDLE_5; // FES
 		STATE_IDLE_5: state <= STATE_IDLE_4;
 		STATE_IDLE_4: state <= STATE_IDLE_3;
@@ -223,8 +236,9 @@ always @(posedge clk) begin
 		STATE_IDLE_2: state <= STATE_IDLE_1;
 		STATE_IDLE_1: begin
 			state      <= STATE_IDLE;
+			cart_read  <= 0; // FES
 			// mask possible refresh to reduce colliding.
-			if (refresh_count > cycles_per_refresh) begin
+			if (cart_read && refresh_count > cycles_per_refresh) begin // FES: only here, or from STATE_IDLE
 				//------------------------------------------------------------------------
 				//-- Start the refresh cycle. 
 				//-- This tasks tRFC (66ns), so 7 idle cycles are needed @ 120MHz
@@ -237,7 +251,7 @@ always @(posedge clk) begin
 		end
 
 		STATE_RFSH: begin
-			state    <= STATE_IDLE_5;
+			state    <= STATE_IDLE_7; // FES: 9 clocks from the first chip's refresh to the next command, upstream 7 (the DE25 has no second chip for a port)
 			command  <= CMD_AUTO_REFRESH;
 			chip     <= 1;
 		end
@@ -245,7 +259,11 @@ always @(posedge clk) begin
 		STATE_IDLE: begin
 			if (refresh_count > (cycles_per_refresh << 1)) begin
 				// Priority is to issue a refresh if one is outstanding
-				state <= STATE_IDLE_1;
+				// FES: from here, where every row is closed (upstream went to STATE_IDLE_1 for it)
+				state    <= STATE_RFSH;
+				command  <= CMD_AUTO_REFRESH;
+				refresh_count <= refresh_count - cycles_per_refresh + 1'd1;
+				chip     <= 0;
 			end
 			else if(ch1_rq) begin
 				{cas_addr[12:9],SDRAM_BA,SDRAM_A,cas_addr[8:0]} <= {2'b00, 1'b1, ch1_addr[25:1]};
@@ -296,6 +314,7 @@ always @(posedge clk) begin
 			end
 			else begin
 				command <= CMD_READ;
+				cart_read <= !ch; // FES
 				// FES: at CAS 3 the burst's last word leaves the chip a clock
 				// later than at CAS 2. One more idle clock keeps upstream's one
 				// clock between the last read word and a following WRITE's data,
@@ -309,7 +328,7 @@ always @(posedge clk) begin
 
 		STATE_RW2: begin
 			if(ch == 1) begin
-				state       <= STATE_IDLE_2;
+				state       <= STATE_IDLE_3; // FES: a clock more than upstream's
 				SDRAM_A[10] <= 1;
 				SDRAM_A[0]  <= 1;
 				command     <= CMD_WRITE;
@@ -318,7 +337,7 @@ always @(posedge clk) begin
 				ch2_ready   <= 1;
 			end
 			else begin
-				state       <= STATE_IDLE_2;
+				state       <= STATE_IDLE_3; // FES: a clock more than upstream's
 				SDRAM_A[10] <= 1;
 				SDRAM_A[1]  <= 1;
 				command     <= CMD_WRITE;
@@ -332,6 +351,7 @@ always @(posedge clk) begin
 	if (init_sync[1]) begin // FES: the synchronised lock
 		state <= STATE_STARTUP;
 		refresh_count <= startup_refresh_max - sdram_startup_cycles;
+		cart_read <= 0;
 	end
 end
 
