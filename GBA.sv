@@ -107,6 +107,7 @@ assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 
 wire pll_locked;
 wire clk_sys;
+wire clk_sdram_read; // FES: clk_sys 7.4 ns later: the SDRAM's words are taken at the pins on it
 
 pll pll
 (
@@ -114,6 +115,7 @@ pll pll
 	.rst(0),
 	.outclk_0(clk_sys),
 	.outclk_1(CLK_VIDEO),
+	.outclk_2(clk_sdram_read), // FES
 	.locked(pll_locked)
 );
 
@@ -655,6 +657,7 @@ sdram sdram
 	.*,
 	.init(~pll_locked),
 	.clk(clk_sys),
+	.clk_capture(clk_sdram_read), // FES
 
 	.ch1_addr({sdram_addr, 1'b0}),
 	.ch1_din(16'b0),
