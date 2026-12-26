@@ -121,8 +121,20 @@ The diagnostic loads an original program through the BIOS write port and
 probes the cartridge before the cache has finished clearing its tags.
 The cache remembers that first read until it can answer. In the first
 run both players execute from cartridge memory. In the second, P2 sees
-the empty bus and stays in the test firmware. Each CPU reads a different
-button, sends its word, waits for the serial interrupt and writes the pair
-and its player ID to its own external work RAM. The test uses behavioral
-memory replies. It exercises neither a retail BIOS multiboot download nor
-the physical SDRAM, display or controllers.
+the empty bus and starts in the test firmware. Each CPU reads a different
+button, sends its word, waits for the multiplayer interrupt and writes both
+words and its player ID to private EWRAM. P1 then sends two ARM instructions
+from the cartridge over the normal 32-bit link. P2 jumps to the received
+code in IWRAM. The bench checks the execution address, the resulting write
+and the first colored pixels from both GPUs.
+
+The runner also produces `link_bios.bin` (16 KiB) and `link.gba` (32 KiB)
+in the scratch directory. For a kit diagnostic, bind that firmware as
+`gba_bios` with Homebrew BIOS off. Select a linked mode and load the
+cartridge. Expect green on the left and blue on the right. Red on the
+left means an incorrect return word. Use this firmware only with this
+diagnostic cartridge. It implements a small test transfer protocol.
+
+The simulation uses behavioral external memory replies. Retail BIOS
+multiboot, game compatibility and physical SDRAM, display and controller
+operation need separate checks.

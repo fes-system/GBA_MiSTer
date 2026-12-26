@@ -28,7 +28,7 @@ begin
    clk <= not clk after 5 ns when done /= "11" else '0';
    process
    begin
-      for i in code'range loop
+      for i in 0 to boot_words - 1 loop
          wait until falling_edge(clk);
          addr <= std_logic_vector(to_unsigned(i, 12));
          data <= code(i);
@@ -38,10 +38,10 @@ begin
       wr <= '0';
       wait until falling_edge(clk);
       run <= '1';
-      wait until done = "11" for 600 us;
+      wait until done = "11" for 1400 us;
       assert done = "11" report "CPU link timeout at " & to_hstring(pc(0)) &
          " and " & to_hstring(pc(1)) severity failure;
-      report "PASS linked ARM cores, pads, both words, serial IRQ and private EWRAM, two carts=" & boolean'image(both_carts);
+      report "PASS linked ARMs, pads, multiplayer, downloaded code, IRQ and GPU colors, two carts=" & boolean'image(both_carts);
       wait;
    end process;
 
@@ -58,7 +58,13 @@ begin
       signal req, ack, rd, ss_req, ss_ack, rom_req : std_logic := '0';
       signal wdata, irq : std_logic_vector(31 downto 0);
       signal ram_addr : std_logic_vector(25 downto 0);
-      signal observed : boolean := false;
+      signal observed : natural range 0 to 2 := 0;
+      signal ran_download : boolean := false;
+      signal payload_ok : boolean := false;
+      signal pixel : std_logic_vector(17 downto 0);
+      signal draw : std_logic;
+      constant expected : std_logic_vector(17 downto 0) :=
+         std_logic_vector(to_unsigned(63 * (64 - 63*i), 18)); -- green P1, blue P2
    begin
       cpu : entity work.gba_top
          generic map (
@@ -93,6 +99,7 @@ begin
             GBA_BusAddr => (others => '0'), GBA_BusRnW => '0', GBA_BusACC => "00",
             GBA_BusWriteData => (others => '0'), GBA_Bus_written => '0',
             largeimg_out_done => '0', largeimg_newframe => '0', largeimg_singlebuf => '0',
+            pixel_out_data => pixel, pixel_out_we => draw,
             debug_cpu_pc => pc(i), debug_irq => irq);
       process(clk)
          variable index : natural;
@@ -110,19 +117,30 @@ begin
                   second <= rom(index + 1 - 2 * (index mod 2));
                end if;
                if pc(i)(27) = '1' then fetched <= true; end if;
+               if pc(i)(27 downto 24) = x"3" then ran_download <= true; end if;
                if req = '1' then
                   assert fetched = has_cart report "wrong boot path" severity failure;
                   assert rd = '0' and irq(7) = '1' report "write before IRQ" severity failure;
-                  if not observed then
+                  if observed = 0 then
                      assert unsigned(ram_addr) = base + 131072 report "EWRAM alias" severity failure;
                      assert wdata = x"5A015A02" report "wrong multiplayer words " & to_hstring(wdata) severity failure;
-                     observed <= true;
-                  else
+                     observed <= 1;
+                  elsif observed = 1 then
                      assert unsigned(ram_addr) = base + 131073 report "bad status address" severity failure;
                      assert wdata(7 downto 0) = ('0' & '0' & '0' & child & '1' & child & "11")
-                        report "wrong link ID or incomplete transfer" severity failure;
-                     done(i) <= '1';
+                        report "wrong link ID or incomplete transfer " & to_hstring(wdata) severity failure;
+                     observed <= 2;
+                  else
+                     assert unsigned(ram_addr) = base + 131074 and wdata = x"5A015A02"
+                        report "payload did not write the link result" severity failure;
+                     assert ran_download = (i = 1) report "wrong payload source" severity failure;
+                     payload_ok <= true;
                   end if;
+               end if;
+               if payload_ok and draw = '1' and pixel /= (pixel'range => '0') and pixel /= (pixel'range => '1') then
+                  assert pixel = expected report "wrong pixel CPU " & integer'image(i) &
+                     " RGB " & to_hstring(pixel) severity failure;
+                  done(i) <= '1';
                end if;
             end if;
          end if;

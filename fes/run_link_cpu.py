@@ -48,10 +48,18 @@ def main():
     run("arm-none-eabi-as", "-mcpu=arm7tdmi", "-o", "link_cpu.o", HERE / "link_cpu.S")
     run("arm-none-eabi-objcopy", "-j", ".text", "-O", "binary", "link_cpu.o", "link_cpu.bin")
     program = (work / "link_cpu.bin").read_bytes()
+    # The receiver's boot firmware does not contain the two downloaded
+    # instructions. The cartridge also fits in the diagnostic ROM window.
+    boot_size = 0x180
+    if len(program) != boot_size + 8:
+        parser.error("unexpected payload placement")
+    (work / "link_bios.bin").write_bytes(program[:boot_size].ljust(16384, b"\0"))
+    (work / "link.gba").write_bytes(program.ljust(32768, b"\0"))
     words = ",\n".join(f'x"{value:08X}"' for value, in struct.iter_unpack("<I", program))
     (work / "link_program.vhd").write_text(
         "library ieee; use ieee.std_logic_1164.all; package link_program is\n"
         "type program is array (natural range <>) of std_logic_vector(31 downto 0);\n"
+        f"constant boot_words : natural := {boot_size // 4};\n"
         f"constant code : program := ({words}); end;\n")
     files = []
     for project in ("mem.qip", "gba.qip"):
