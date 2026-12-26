@@ -41,11 +41,13 @@ rule = "LNT-30010"
 name = "child-cache-power"
 count = 1
 minimum = 0
-match = { 0 = '<emu>gba_b\|gbaon', 1 = '--', 2 = '<emu>gba_b\|igba_memorymux\|i_gamepak_cache\|mem_read_ena\|SCLR', 3 = '<emu>gba_b\|igba_memorymux\|i_gamepak_cache\|addrsave_datain\[14\]\|ENA', 4 = '0', 5 = '78', 6 = '1' }
+match = { 0 = '<emu>gba_b\|gbaon', 1 = '--', 2 = '<emu>gba_b\|igba_memorymux\|i_gamepak_cache\|mem_read_ena\|SCLR', 3 = '<emu>gba_b\|igba_memorymux\|i_gamepak_cache\|addrsave_datain\[14\]\|ENA', 4 = '0', 5 = '(?:70|78)', 6 = '1' }
 qualifier = """The child's gbaon register in gba_top.vhd controls the \
 synchronous read pulse and tag writes in cache.vhd. Both use the child's \
-clk100 from clk_sys. The fitter reported these endpoints after the SDRAM \
-arbiter change and omitted the row in the previous fit."""
+clk100 from clk_sys. For these exact endpoints the 93a48db fit counted \
+78 synchronous reset signals and the 94be609 trial counted 70 on the same \
+RTL. Neither fit had asynchronous resets and both had one clock enable. \
+The fit before the SDRAM arbiter change omitted this row."""
 
 [[basis]]
 rule = "LNT-30010"
