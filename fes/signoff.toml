@@ -38,6 +38,17 @@ control in the 316-block fit but omitted it in the 340-block fit."""
 
 [[basis]]
 rule = "LNT-30010"
+name = "child-cache-power"
+count = 1
+minimum = 0
+match = { 0 = '<emu>gba_b\|gbaon', 1 = '--', 2 = '<emu>gba_b\|igba_memorymux\|i_gamepak_cache\|mem_read_ena\|SCLR', 3 = '<emu>gba_b\|igba_memorymux\|i_gamepak_cache\|addrsave_datain\[14\]\|ENA', 4 = '0', 5 = '78', 6 = '1' }
+qualifier = """The child's gbaon register in gba_top.vhd controls the \
+synchronous read pulse and tag writes in cache.vhd. Both use the child's \
+clk100 from clk_sys. The fitter reported these endpoints after the SDRAM \
+arbiter change and omitted the row in the previous fit."""
+
+[[basis]]
+rule = "LNT-30010"
 name = "object-pixel-state"
 count = 4
 match = { 0 = '<emu>gba(?:_b)?\|igba_gpu\|igba_gpu_drawer\|igba_drawer_obj\|PIXELGen\.(?:nextaddr|baseaddr)(?:~\d*DUPLICATE)?' }
