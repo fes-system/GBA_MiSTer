@@ -42,6 +42,11 @@ entity gba_top is
       increaseSSHeaderCount : in     std_logic;
       save_state            : in     std_logic;
       load_state            : in     std_logic;
+      -- FES: use the second screen's RAM for frame history in solo mode.
+      blend_addr           : out   integer range 0 to 38399;
+      blend_data           : out   std_logic_vector(14 downto 0);
+      blend_write          : out   std_logic;
+      pixel_smooth         : in    std_logic_vector(14 downto 0);
       interframe_blend      : in     std_logic_vector(1 downto 0); -- 0 = off, 1 = blend, 2 = 30hz
       maxpixels             : in     std_logic;                    -- limit pixels per line
       shade_mode            : in     std_logic_vector(2 downto 0); -- 0 = off, 1..4 modes
@@ -843,6 +848,10 @@ begin
       gb_bus               => gb_bus,
 
       lockspeed            => GBA_lockspeed,
+      blend_addr           => blend_addr,
+      blend_data           => blend_data,
+      blend_write          => blend_write,
+      pixel_smooth         => pixel_smooth,
       interframe_blend     => interframe_blend,
       maxpixels            => maxpixels,
       shade_mode           => shade_mode,

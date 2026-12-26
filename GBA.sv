@@ -133,6 +133,9 @@ wire [21:0] cable_a, cable_b;
 wire [15:0] joy_b, analog_b;
 wire [15:0] audio_bl, audio_br;
 wire [15:0] pixel_addr_b;
+wire [15:0] blend_addr;
+wire [14:0] blend_data, blend_previous;
+wire blend_write;
 wire [17:0] pixel_data_b;
 wire pixel_we_b;
 wire [24:0] cart_addr_b;
@@ -435,7 +438,9 @@ gba
    .increaseSSHeaderCount(1'b0),      // FES: no savestates
    .save_state(1'b0),
    .load_state(1'b0),
-   .interframe_blend(status[10:9]),
+   .interframe_blend(linked ? 2'b00 : status[10:9]),
+   .blend_addr(blend_addr), .blend_data(blend_data),
+   .blend_write(blend_write), .pixel_smooth(blend_previous),
    .maxpixels(status[20] | sprite_quirk),
    .hdmode2x_bg(1'b0),               // FES: no 2x framebuffer (DDRAM)
    .hdmode2x_obj(1'b0),
@@ -547,6 +552,7 @@ gba_top #(
 	.GBA_flash_1m(twin && flash_1m), .SramFlashEnable(twin && !sram_quirk),
 	.memory_remap(twin && memory_remap_quirk), .matrix_mapper(1'b0),
 	.increaseSSHeaderCount(1'b0), .save_state(1'b0), .load_state(1'b0),
+	.blend_addr(), .blend_data(), .blend_write(), .pixel_smooth(15'd0),
 	.interframe_blend(2'd0), .maxpixels(status[20] || (twin && sprite_quirk)),
 	.hdmode2x_bg(1'b0), .hdmode2x_obj(1'b0), .shade_mode(shadercolors),
 	.specialmodule(twin && (gpio_quirk || status[40])),
@@ -907,17 +913,19 @@ end
 
 reg [17:0] vram[38400];
 always @(posedge clk_sys) if(pixel_we) vram[pixel_addr] <= pixel_data;
-// FES: independent native framebuffers, one read per clock each.
-reg [17:0] vram_b[38400];
-reg [17:0] rgb_b;
+// FES: P2's display and solo P1's flicker blend have disjoint lifetimes.
+wire [17:0] rgb_b;
 wire [15:0] pair_addr;
 wire [17:0] pair_rgb;
 wire pair_hs, pair_vs, pair_de, pair_ce;
-always @(posedge clk_sys) if(pixel_we_b) vram_b[pixel_addr_b] <= pixel_data_b;
-always @(posedge CLK_VIDEO) begin
-	rgb <= vram[linked ? pair_addr : px_addr];
-	rgb_b <= vram_b[pair_addr];
-end
+always @(posedge CLK_VIDEO) rgb <= vram[linked ? pair_addr : px_addr];
+fes_link_frame frame (
+	.clock(clk_sys), .reset(reset), .linked(linked),
+	.blend_addr(blend_addr), .blend_data(blend_data),
+	.blend_write(blend_write), .previous(blend_previous),
+	.child_addr(pixel_addr_b), .child_data(pixel_data_b),
+	.child_write(pixel_we_b), .display_addr(pair_addr), .pixel(rgb_b)
+);
 fes_link_video panels (
 	.clock(CLK_VIDEO), .enable(linked), .address(pair_addr),
 	.pixel_a(rgb), .pixel_b(rgb_b), .rgb(pair_rgb),

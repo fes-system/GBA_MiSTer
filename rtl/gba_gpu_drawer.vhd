@@ -19,6 +19,11 @@ entity gba_gpu_drawer is
       gb_bus               : inout proc_bus_gb_type := ((others => 'Z'), (others => 'Z'), (others => 'Z'), 'Z', 'Z', 'Z', "ZZ", "ZZZZ", 'Z');                  
         
       lockspeed            : in    std_logic;
+      -- FES: use the second screen's RAM for frame history in solo mode.
+      blend_addr           : out   integer range 0 to 38399;
+      blend_data           : out   std_logic_vector(14 downto 0);
+      blend_write          : out   std_logic;
+      pixel_smooth         : in    std_logic_vector(14 downto 0);
       interframe_blend     : in    std_logic_vector(1 downto 0);
       maxpixels            : in    std_logic;
       hdmode2x_bg          : in    std_logic;
@@ -569,12 +574,6 @@ architecture arch of gba_gpu_drawer is
    signal mosaic_ref2_y : signed(27 downto 0) := (others => '0'); 
    signal mosaic_ref3_x : signed(27 downto 0) := (others => '0'); 
    signal mosaic_ref3_y : signed(27 downto 0) := (others => '0'); 
-   
-   -- interframe_blend options
-   type tPixelArray is array(0 to (240 * 160) - 1) of std_logic_vector(14 downto 0);
-   signal PixelArraySmooth : tPixelArray := (others => (others => '0'));
-   
-   signal pixel_smooth : std_logic_vector(14 downto 0);
    
    signal frameselect : std_logic := '0';
    
@@ -2012,6 +2011,11 @@ begin
    linebuffer_obj_data_hd0 <= linebuffer_obj_setting_hd0 & linebuffer_obj_color_hd0;
    linebuffer_obj_data_hd1 <= linebuffer_obj_setting_hd1 & linebuffer_obj_color_hd1;
    
+   -- FES: external read-before-write RAM returns the previous frame at cycle 2.
+   blend_addr <= pixelout_addr_1;
+   blend_data <= merge_pixeldata_out_1(14 downto 0);
+   blend_write <= merge_pixel_we_1;
+
    -- line buffer readout
    process (clk100)
    begin
@@ -2133,11 +2137,6 @@ begin
          end if;
          
          -- cycle 2
-         if (merge_pixel_we_1 = '1') then
-            PixelArraySmooth(pixelout_addr_1) <= merge_pixeldata_out_1(14 downto 0);
-         end if;
-         pixel_smooth <= PixelArraySmooth(pixelout_addr_1);
-         
          pixel_out_x_2         <= pixel_out_x_1;
          pixel_out_y_2         <= pixel_out_y_1;
          pixelout_addr_2       <= pixelout_addr_1;      

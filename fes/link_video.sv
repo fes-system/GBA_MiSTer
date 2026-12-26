@@ -46,3 +46,38 @@ module fes_link_video (
         end
     end
 endmodule
+
+// Both addresses come from the same PLL. The display holds its address
+// for eight system clocks and consumes the pixel on the last one. Solo
+// mode needs the OLD word at the same address for the GPU's next stage.
+module fes_link_frame (
+    input wire clock, reset, linked,
+    input wire [15:0] blend_addr, child_addr, display_addr,
+    input wire [14:0] blend_data,
+    input wire [17:0] child_data,
+    input wire blend_write, child_write,
+    output wire [14:0] previous,
+    output wire [17:0] pixel
+);
+    reg [17:0] frame [0:38399];
+    reg [17:0] data;
+    wire wr = linked ? child_write : blend_write;
+    wire [15:0] addr = linked ? child_addr : blend_addr;
+    wire [15:0] rd = linked ? display_addr : blend_addr;
+    // Do not blend or display the other mode's contents after a reload.
+    reg started = 0, filled = 0, valid = 0;
+    always @(posedge clock) begin
+        if (wr) frame[addr] <= linked ? child_data : {3'd0, blend_data};
+        data <= frame[rd];
+        valid <= filled && !reset;
+        if (reset) begin
+            started <= 0;
+            filled <= 0;
+        end else if (wr) begin
+            if (addr == 0) started <= 1;
+            if (started && addr == 38399) filled <= 1;
+        end
+    end
+    assign previous = valid && !linked ? data[14:0] : 15'd0;
+    assign pixel = valid && linked ? data : 18'd0;
+endmodule

@@ -13,12 +13,53 @@ module pair_tb;
         .request(request), .payload(payload), .ready(ack)
     );
     wire [15:0] address;
-    reg [17:0] pixel_a, pixel_b;
+    reg [17:0] pixel_a;
+    wire [17:0] pixel_b;
     wire [17:0] rgb;
     wire hs, vs, de, ce;
     always @(posedge clk) begin
         pixel_a <= {2'b01, address};
-        pixel_b <= {2'b10, address};
+    end
+    reg [15:0] waddr = 0;
+    reg wr = 0, linked = 0, flush = 1, prepared = 0;
+    reg [14:0] blend;
+    wire [14:0] previous;
+    fes_link_frame store (
+        .clock(clk), .reset(flush), .linked(linked),
+        .blend_addr(waddr), .blend_data(blend), .blend_write(wr),
+        .previous(previous), .child_addr(waddr), .child_data({2'b10, waddr}),
+        .child_write(wr), .display_addr(address), .pixel(pixel_b)
+    );
+
+    initial begin
+        @(negedge clk);
+        flush = 0;
+        wr = 1;
+        blend = 15'h1567;
+        for (integer i = 0; i < 38400; i++) begin
+            waddr = i;
+            @(negedge clk);
+            if (previous !== 0 || pixel_b !== 0) $fatal(1,"invalid initial frame");
+        end
+        waddr = 1234;
+        blend = 15'h7654;
+        @(negedge clk);
+        if (previous !== 15'h1567) $fatal(1,"lost old blend pixel");
+        wr = 0;
+        @(negedge clk);
+        if (previous !== 15'h7654) $fatal(1,"lost new blend pixel");
+        flush = 1;
+        linked = 1;
+        @(negedge clk);
+        flush = 0;
+        wr = 1;
+        for (integer i = 0; i < 38400; i++) begin
+            waddr = i;
+            @(negedge clk);
+            if (pixel_b !== 0 || previous !== 0) $fatal(1,"history leaked into P2");
+        end
+        wr = 0;
+        prepared = 1;
     end
     fes_link_video video (
         .clock(clk), .enable(!reset), .address(address),
@@ -43,6 +84,7 @@ module pair_tb;
     endtask
     reg done = 0;
     initial begin
+        wait(prepared);
         repeat (3) @(negedge clk);
         reset = 0;
         a = 1; b = 1; pa = 8'h11; pb = 8'hA2;
@@ -92,7 +134,7 @@ module pair_tb;
             end
             if (y == 308) begin
                 if (!done || n != 2*38400) $fatal(1,"missing data");
-                $display("PASS: P1+P2 grants, acknowledgments, all 76800 pixels, 480x270 raster");
+                $display("PASS: solo history, P1+P2 grants, acknowledgments, all 76800 pixels, 480x270 raster");
                 $finish;
             end
         end

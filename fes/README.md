@@ -87,7 +87,10 @@ at 16:9 without changing either panel's aspect ratio.
 P2 uses 36 MiB through 36.75 MiB of the 64 MiB chip, above the 32 MiB ROM
 window at 768 KiB. Each pair of memory clients shares one channel through
 a round-robin arbiter. The SD backup channel still belongs to P1. Fast
-forward, CPU turbo and underclock are off while linked.
+forward, CPU turbo, underclock and Flickerblend are off while linked.
+P2 uses the frame history memory that Flickerblend needs in solo mode.
+The GPU reads the previous word before replacing it. The history or P2
+panel stays black until the first frame has filled that memory.
 
 The link exchanges normal-mode bits and latches both multiplayer words on
 the parent's start. SIOMULTI2 and SIOMULTI3 stay empty. The cycle counts
