@@ -22,6 +22,7 @@ module sdram
 (
 	input             init,        // reset to initialize RAM
 	input             clk,         // clock ~100MHz
+	input             linked,      // FES: share access fairly during linked play
 	input             clk_capture, // FES: clk's rate, later: the DQ pins' registers take the read words on it
 
 	inout      [15:0] SDRAM_DQ,    // 16 bit bidirectional data bus (FES: a net driven from dq_out; Quartus Pro drives no inout procedurally)
@@ -146,6 +147,20 @@ fes_sdram_capture #(.FALLING(1)) dq_capture
 	.data(dq_reg)
 );
 
+// Both linked pairs can saturate their channel. Rotate only on an
+// actual grant, so the battery transfer cannot be starved. Solo keeps
+// the original cartridge, work RAM, backup priority. Refresh wins first.
+reg ch1_rq = 0, ch2_rq = 0, ch3_rq = 0;
+reg [1:0] next_channel = 0;
+reg [1:0] grant;
+always @* begin
+	case(linked ? next_channel : 2'd0)
+		1: grant = ch2_rq ? 1 : ch3_rq ? 2 : 0;
+		2: grant = ch3_rq ? 2 : ch1_rq ? 0 : 1;
+		default: grant = ch1_rq ? 0 : ch2_rq ? 1 : 2;
+	endcase
+end
+
 always @(posedge clk) begin
 	reg [CAS_LATENCY+BURST_LENGTH:0] data_ready_delay1, data_ready_delay2, data_ready_delay3;
 
@@ -153,7 +168,6 @@ always @(posedge clk) begin
 	reg [12:0] cas_addr;
 	reg [31:0] saved_data;
 
-	reg       ch1_rq, ch2_rq, ch3_rq;
 	reg [1:0] ch;
 
 	ch1_rq <= ch1_rq | ch1_req;
@@ -265,7 +279,8 @@ always @(posedge clk) begin
 				refresh_count <= refresh_count - cycles_per_refresh + 1'd1;
 				chip     <= 0;
 			end
-			else if(ch1_rq) begin
+			else if(ch1_rq && grant == 0) begin
+				next_channel <= 1;
 				{cas_addr[12:9],SDRAM_BA,SDRAM_A,cas_addr[8:0]} <= {2'b00, 1'b1, ch1_addr[25:1]};
 				chip       <= ch1_addr[26];
 				saved_data <= ch1_din;
@@ -275,7 +290,8 @@ always @(posedge clk) begin
 				command    <= CMD_ACTIVE;
 				state      <= STATE_WAIT;
 			end
-			else if(ch2_rq) begin
+			else if(ch2_rq && grant == 1) begin
+				next_channel <= 2;
 				{cas_addr[12:9],SDRAM_BA,SDRAM_A,cas_addr[8:0]} <= {2'b00, ch2_rnw, ch2_addr[25:1]};
 				chip       <= ch2_addr[26];
 				saved_data <= ch2_din;
@@ -285,7 +301,8 @@ always @(posedge clk) begin
 				command    <= CMD_ACTIVE;
 				state      <= STATE_WAIT;
 			end
-			else if(ch3_rq) begin
+			else if(ch3_rq && grant == 2) begin
+				next_channel <= 0;
 				{cas_addr[12:9],SDRAM_BA,SDRAM_A,cas_addr[8:0]} <= {2'b00, ch3_rnw, ch3_addr[23:1], 2'b00};
 				chip       <= ch3_addr[24];
 				saved_data <= {8'hFF, ch3_din[15:8], 8'hFF, ch3_din[7:0]};
@@ -351,6 +368,7 @@ always @(posedge clk) begin
 	if (init_sync[1]) begin // FES: the synchronised lock
 		state <= STATE_STARTUP;
 		refresh_count <= startup_refresh_max - sdram_startup_cycles;
+		next_channel <= 0;
 		cart_read <= 0;
 	end
 end

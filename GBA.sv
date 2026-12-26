@@ -789,6 +789,7 @@ end
 sdram sdram
 (
 	.*,
+	.linked(linked),
 	.init(~pll_locked),
 	.clk(clk_sys),
 	.clk_capture(clk_sdram_read), // FES

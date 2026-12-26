@@ -86,7 +86,9 @@ at 16:9 without changing either panel's aspect ratio.
 
 P2 uses 36 MiB through 36.75 MiB of the 64 MiB chip, above the 32 MiB ROM
 window at 768 KiB. Each pair of memory clients shares one channel through
-a round-robin arbiter. The SD backup channel still belongs to P1. Fast
+a round-robin arbiter. The SD backup channel still belongs to P1. While
+linked, the controller rotates grants across ROM, work memory and backup
+after servicing any outstanding refresh. The solo priority stays fixed. Fast
 forward, CPU turbo, underclock and Flickerblend are off while linked.
 P2 uses the frame history memory that Flickerblend needs in solo mode.
 The GPU reads the previous word before replacing it. The history or P2
@@ -108,6 +110,18 @@ ghdl -a --std=93 --workdir="$WORK" rtl/proc_bus_gba.vhd rtl/reggba_serial.vhd rt
 ghdl -r --std=93 --workdir="$WORK" link_tb --assert-level=error
 iverilog -g2012 -s pair_tb -o "$WORK/pair" fes/link_mux.sv fes/link_video.sv fes/pair_tb.sv
 vvp "$WORK/pair"
+```
+
+To stress the shared chip, set `MISTEROSS` to FES's `sources/misteross`.
+The bench overlaps four memory clients with P1's save reads, checks P2's
+writes leave P1's data intact and runs the refresh check for 64 ms.
+
+```sh
+shell="$MISTEROSS/boards/de25nano/mister_shell/sys"
+verilator --binary --timing -Wno-fatal --top-module link_sdram_tb --Mdir "$WORK" \
+    fes/link_sdram_tb.sv fes/link_mux.sv rtl/sdram.sv "$shell/altddio_out.v" \
+    "$shell/fes_sdram_capture.v" "$MISTEROSS/cores/fes-common/sim/sdram/fes_sdram_chip.v"
+"$WORK/Vlink_sdram_tb"
 ```
 
 Run both full ARM cores with GHDL, Python 3 and the ARM bare-metal binutils.

@@ -12,6 +12,8 @@ end;
 architecture test of link_cpu_tb is
    type cable_pair is array (0 to 1) of std_logic_vector(21 downto 0);
    type word_pair is array (0 to 1) of std_logic_vector(31 downto 0);
+   type pixel_pair is array (0 to 1) of std_logic_vector(17 downto 0);
+   constant success : pixel_pair := ("000000111111000000", "000000000000111111"); -- green, blue
    constant roles : std_logic_vector(0 to 1) := "01";
    signal cable : cable_pair;
    function rom(index : natural) return std_logic_vector is
@@ -63,8 +65,6 @@ begin
       signal payload_ok : boolean := false;
       signal pixel : std_logic_vector(17 downto 0);
       signal draw : std_logic;
-      constant expected : std_logic_vector(17 downto 0) :=
-         std_logic_vector(to_unsigned(63 * (64 - 63*i), 18)); -- green P1, blue P2
    begin
       cpu : entity work.gba_top
          generic map (
@@ -138,7 +138,7 @@ begin
                   end if;
                end if;
                if payload_ok and draw = '1' and pixel /= (pixel'range => '0') and pixel /= (pixel'range => '1') then
-                  assert pixel = expected report "wrong pixel CPU " & integer'image(i) &
+                  assert pixel = success(i) report "wrong pixel CPU " & integer'image(i) &
                      " RGB " & to_hstring(pixel) severity failure;
                   done(i) <= '1';
                end if;
