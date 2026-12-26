@@ -108,9 +108,17 @@ fork root. Set WORK to your own scratch directory.
 ```sh
 ghdl -a --std=93 --workdir="$WORK" rtl/proc_bus_gba.vhd rtl/reggba_serial.vhd rtl/gba_serial.vhd fes/link_tb.vhd
 ghdl -r --std=93 --workdir="$WORK" link_tb --assert-level=error
+ghdl -a --std=02 -frelaxed --workdir="$WORK" rtl/SyncRamDual.vhd rtl/cache.vhd fes/cache_tb.vhd
+ghdl -r --std=02 -frelaxed --workdir="$WORK" cache_tb --assert-level=error
 iverilog -g2012 -s pair_tb -o "$WORK/pair" fes/link_mux.sv fes/link_video.sv fes/pair_tb.sv
 vvp "$WORK/pair"
 ```
+
+The cache bench fills all 1024 lines, checks both words, replaces a line
+with a different tag and tests reads at both ends of the invalidation
+sweep. It also interrupts a fill between data beats. A fill writes the
+saved lookup tag alongside the data. A tag write on its own marks the
+line invalid.
 
 To stress the shared chip, set `MISTEROSS` to FES's `sources/misteross`.
 The bench overlaps four memory clients with P1's save reads, checks P2's

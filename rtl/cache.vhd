@@ -124,6 +124,10 @@ begin
       re_b       => '0'       
    );
    
+   -- A tag-only write invalidates a line. A fill commits both RAMs
+   -- together using the same address bits that were compared on lookup.
+   addrsave_datain <= '0' & upperbits when memory_we = '1' else (others => '1');
+
    memory_addr_a    <= to_integer(unsigned(read_addr(SIZEBITS downto 1)));
    addrsave_addr_a  <= to_integer(unsigned(read_addr(SIZEBITS downto 1)));
    
@@ -156,7 +160,6 @@ begin
                      state <= CLEAR_LAST;
                   end if;
                   addrsave_addr_b <= clear_counter;
-                  addrsave_datain <= (others => '1');
                   addrsave_we     <= '1';
             
                when CLEAR_LAST =>
@@ -169,7 +172,6 @@ begin
                      mem_read_addr   <= std_logic_vector(to_unsigned(Softmap_GBA_Gamerom_ADDR, 25) + unsigned(read_addr));
                      memory_addr_b   <= to_integer(unsigned(read_addr(SIZEBITS downto 1)));
                      addrsave_addr_b <= to_integer(unsigned(read_addr(SIZEBITS downto 1)));
-                     addrsave_datain <= '0' & read_addr(SIZEBASEBITS-1 downto SIZEBITS);
                      upperbits       <= read_addr(SIZEBASEBITS-1 downto SIZEBITS);
                      up_low_select   <= read_addr(0);
                      state           <= READCACHE_OUT;
