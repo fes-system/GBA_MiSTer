@@ -22,6 +22,10 @@ entity gba_top is
    port 
    (
       clk100                : in     std_logic;  
+      -- FES: two independent GBAs, clocked together, with an internal link.
+      link_enable, link_child : in std_logic := '0';
+      link_in                 : in std_logic_vector(21 downto 0) := (others => '1');
+      link_out                : out std_logic_vector(21 downto 0);
       -- settings                 
       GBA_on                : in     std_logic;  -- switching from off to on = reset
       GBA_lockspeed         : in     std_logic;  -- 1 = 100% speed, 0 = max speed
@@ -390,9 +394,11 @@ begin
       clk100            => clk100,
       gb_bus            => gb_bus,
       
-      new_cycles        => new_cycles,      
-      new_cycles_valid  => new_cycles_valid,
-                         
+      tick               => new_exact_cycle,
+      linked             => link_enable,
+      child              => link_child,
+      peer               => link_in,
+      cable              => link_out,
       IRP_Serial        => IRP_Serial
    );
    

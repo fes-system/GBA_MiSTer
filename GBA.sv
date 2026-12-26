@@ -119,7 +119,40 @@ pll pll
 	.locked(pll_locked)
 );
 
-wire reset = RESET | buttons[1] | status[0] | cart_download | bk_loading | hold_reset;
+// FES: latch the link setting on cartridge load. Changing an option in
+// play must never change the address map or move the battery save.
+localparam LINK_OFF = 2'd0, LINK_SINGLE = 2'd1, LINK_TWIN = 2'd2;
+localparam integer CHILD_BASE = 9437184; // 36 MiB, in 32-bit words
+reg [1:0] link_mode = LINK_OFF;
+reg clear_child = 0;
+wire linked = link_mode != LINK_OFF;
+wire twin = link_mode == LINK_TWIN;
+wire reset = RESET | buttons[1] | status[0] | cart_download | bk_loading | hold_reset | clear_child;
+wire run_gba = !reset && !romwr_busy;
+wire [21:0] cable_a, cable_b;
+wire [15:0] joy_b, analog_b;
+wire [15:0] audio_bl, audio_br;
+wire [15:0] pixel_addr_b;
+wire [17:0] pixel_data_b;
+wire pixel_we_b;
+wire [24:0] cart_addr_b;
+wire cart_req_b, cart_ack_b;
+wire [23:0] work_addr_b;
+wire [31:0] work_data_b;
+wire work_read_b, work_req_b, work_ack_b;
+wire ss_req_b;
+reg ss_ack_b = 0;
+always @(posedge clk_sys) ss_ack_b <= ss_req_b;
+
+always @(posedge clk_sys) begin
+	if (cart_download) begin
+		case (status[44:43])
+			LINK_SINGLE: link_mode <= LINK_SINGLE;
+			LINK_TWIN:   link_mode <= LINK_TWIN;
+			default:     link_mode <= LINK_OFF;
+		endcase
+	end
+end
 
 ////////////////////////////  HPS I/O  //////////////////////////////////
 
@@ -133,6 +166,9 @@ wire reset = RESET | buttons[1] | status[0] | cart_download | bk_loading | hold_
 parameter CONF_STR = {
 	"GBA;;", // FES: no savestate memory (it lives in DDRAM)
 	"FS,GBA;", // FES: the ROM comes through ioctl into SDRAM, not loaded into DDRAM
+	"-;",
+	"O[44:43],Link on next load,Off,Single Pak (BIOS),Same Pak (P2 temporary);", // FES
+	"O[45],Link audio,Player 1,Player 2;",
 	"-;",
 	"C,Cheats;",
 	"H1O[6],Cheats Enabled,Yes,No;",
@@ -219,6 +255,8 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 	.forced_scandoubler(forced_scandoubler),
 
 	.joystick_0(joy_unmod),
+	.joystick_1(joy_b), // FES: independent controls for the second console.
+	.joystick_l_analog_1(analog_b),
 	.joystick_0_rumble(joy_rumble),
 	.ps2_key(ps2_key),
 
@@ -343,9 +381,9 @@ always @(posedge clk_sys) begin : ffwd
 		end
 	end
 
-	fast_forward <= (joy[10] | ff_latch) & ~force_turbo;
-	pause <= force_pause | (status[5] & OSD_STATUS); // pause from "sync to core" or "pause in osd" (FES: no rewind capture)
-	cpu_turbo <= ((status[16] & ~fast_forward) | force_turbo) & ~pause;
+	fast_forward <= (joy[10] | ff_latch) & ~force_turbo & ~linked; // FES: keep both clocks in step
+	pause <= (force_pause & ~linked) | (status[5] & OSD_STATUS); // pause from "sync to core" or "pause in osd" (FES: no rewind capture)
+	cpu_turbo <= ((status[16] & ~fast_forward) | force_turbo) & ~pause & ~linked;
 end
 
 reg [79:0] time_dout = 41'd0;
@@ -381,12 +419,13 @@ gba_top
 gba
 (
 	.clk100(clk_sys),
-	.GBA_on(~reset && ~romwr_busy),      // switching from off to on = reset (FES: held off until the ROM's last write is done)
+	.link_enable(linked), .link_child(1'b0), .link_in(cable_b), .link_out(cable_a),
+	.GBA_on(run_gba),      // switching from off to on = reset (FES: held off until the ROM's last write is done)
 	.GBA_lockspeed(~fast_forward),       // 1 = 100% speed, 0 = max speed
 	.GBA_cputurbo(cpu_turbo),
 	.GBA_flash_1m(flash_1m),          // 1 when string "FLASH1M_V" is anywhere in gamepak
 	.CyclePrecalc(pause ? 16'd0 : 16'd100), // 100 seems to be ok to keep fullspeed for all games
-	.Underclock(status[42:41]),
+	.Underclock(linked ? 2'b00 : status[42:41]),
    .MaxPakAddr(last_addr[26:2]),     // max byte address that will contain data, required for buggy games that read behind their own memory, e.g. zelda minish cap
 	.CyclesMissing(),                 // debug only for speed measurement, keep open
 	.CyclesVsyncSpeed(),              // debug only for speed measurement, keep open
@@ -486,8 +525,55 @@ gba
 	.sound_out_right(GBA_AUDIO_R)
 );
 
-assign AUDIO_L = (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_L;
-assign AUDIO_R = (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_R;
+// FES: share only the immutable cartridge and the supplied boot ROM.
+// In Single Pak mode a zero cartridge length selects the GBA's existing
+// no-cartridge read path. P2 boots its own BIOS and runs the received
+// program in private EWRAM. Neither P2 nor its save can reach the SD slot.
+gba_top #(
+	.Softmap_GBA_FLASH_ADDR(CHILD_BASE),
+	.Softmap_GBA_EEPROM_ADDR(CHILD_BASE),
+	.Softmap_GBA_WRam_ADDR(CHILD_BASE + 131072),
+	.Softmap_GBA_Gamerom_ADDR(65536+131072),
+	.Softmap_SaveState_ADDR(58720256),
+	.Softmap_Rewind_ADDR(33554432),
+	.turbosound(0)
+) gba_b (
+	.clk100(clk_sys),
+	.link_enable(linked), .link_child(1'b1), .link_in(cable_a), .link_out(cable_b),
+	.GBA_on(run_gba && linked),
+	.GBA_lockspeed(1'b1), .GBA_cputurbo(1'b0), .Underclock(2'd0),
+	.CyclePrecalc(pause ? 16'd0 : 16'd100),
+	.MaxPakAddr(twin ? last_addr[26:2] : 25'd0),
+	.GBA_flash_1m(twin && flash_1m), .SramFlashEnable(twin && !sram_quirk),
+	.memory_remap(twin && memory_remap_quirk), .matrix_mapper(1'b0),
+	.increaseSSHeaderCount(1'b0), .save_state(1'b0), .load_state(1'b0),
+	.interframe_blend(2'd0), .maxpixels(status[20] || (twin && sprite_quirk)),
+	.hdmode2x_bg(1'b0), .hdmode2x_obj(1'b0), .shade_mode(shadercolors),
+	.specialmodule(twin && (gpio_quirk || status[40])),
+	.solar_in(status[31:29]), .tilt(twin && tilt_quirk),
+	.rewind_on(1'b0), .rewind_active(1'b0), .savestate_number(0),
+	.RTC_timestampNew(RTC_time[32]), .RTC_timestampIn(RTC_time[31:0]),
+	.RTC_timestampSaved(32'd0), .RTC_savedtimeIn(42'd0), .RTC_saveLoaded(1'b0),
+	.cheat_clear(1'b0), .cheats_enabled(1'b0), .cheat_on(1'b0), .cheat_in(128'd0),
+	.sdram_read_ena(cart_req_b), .sdram_read_done(cart_ack_b),
+	.sdram_read_addr(cart_addr_b), .sdram_read_data(sdram_dout1),
+	.sdram_second_dword(sdram_dout2),
+	.bus_out_Din(work_data_b), .bus_out_Dout(bus_dout), .bus_out_Adr(work_addr_b),
+	.bus_out_rnw(work_read_b), .bus_out_ena(work_req_b), .bus_out_done(work_ack_b),
+	.SAVE_out_Dout(64'd0), .SAVE_out_ena(ss_req_b), .SAVE_out_done(ss_ack_b),
+	.bios_wraddr(bios_wraddr), .bios_wrdata(bios_wrdata), .bios_wr(bios_wr),
+	.KeyA(joy_b[4]), .KeyB(joy_b[5]), .KeySelect(joy_b[8]), .KeyStart(joy_b[9]),
+	.KeyRight(joy_b[0]), .KeyLeft(joy_b[1]), .KeyUp(joy_b[3]), .KeyDown(joy_b[2]),
+	.KeyR(joy_b[7]), .KeyL(joy_b[6]),
+	.AnalogTiltX(analog_b[7:0]), .AnalogTiltY(analog_b[15:8]),
+	.pixel_out_addr(pixel_addr_b), .pixel_out_data(pixel_data_b), .pixel_out_we(pixel_we_b),
+	.largeimg_out_done(1'b0), .largeimg_newframe(1'b0), .largeimg_singlebuf(1'b0),
+	.sound_out_left(audio_bl), .sound_out_right(audio_br)
+);
+
+wire hear_b = linked && status[45];
+assign AUDIO_L = hear_b ? audio_bl : (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_L;
+assign AUDIO_R = hear_b ? audio_br : (fast_forward && status[19]) ? 16'd0 : GBA_AUDIO_R;
 
 ////////////////////////////  QUIRKS  //////////////////////////////////
 
@@ -593,10 +679,8 @@ localparam ROM_START = (65536+131072)*4;
 
 assign sdram_dout1 = sdr_sdram_dout1; // FES: declared at the top
 assign sdram_dout2 = sdr_sdram_dout2; // FES: declared at the top
-assign sdram_ack = sdr_sdram_ack; // FES: declared at the top
 
 assign bus_dout = sdr_bus_dout; // FES: declared at the top
-assign bus_ack = sdr_bus_ack; // FES: declared at the top
 
 
 // FES: the ROM download. Upstream has Main_MiSTer write the file into DDRAM
@@ -652,6 +736,50 @@ always @(posedge clk_sys) begin
 	if(~cart_download & ~cart_download_1) ioctl_wait <= 0;
 end
 
+// FES: the existing single-GBA path has no extra arbitration cycle.
+wire cart_req, cart_ack_a;
+wire [24:0] cart_addr;
+fes_link_mux #(.WIDTH(25)) rom_mux (
+	.clk(clk_sys), .reset(!linked || !run_gba),
+	.req_a(sdram_req), .req_b(cart_req_b),
+	.payload_a(sdram_addr), .payload_b(cart_addr_b),
+	.ready_a(cart_ack_a), .ready_b(cart_ack_b),
+	.request(cart_req), .payload(cart_addr), .ready(sdr_sdram_ack)
+);
+assign sdram_ack = linked ? cart_ack_a : sdr_sdram_ack;
+
+wire work_req, work_ack_a, work_read;
+wire [23:0] work_addr;
+wire [31:0] work_data;
+fes_link_mux #(.WIDTH(57)) work_mux (
+	.clk(clk_sys), .reset(!linked || !run_gba),
+	.req_a(bus_req), .req_b(work_req_b),
+	.payload_a({bus_rd,bus_addr,bus_din}), .payload_b({work_read_b,work_addr_b,work_data_b}),
+	.ready_a(work_ack_a), .ready_b(work_ack_b),
+	.request(work_req), .payload({work_read,work_addr,work_data}), .ready(sdr_bus_ack)
+);
+assign bus_ack = linked ? work_ack_a : sdr_bus_ack;
+
+// P2's 128 KiB backup occupies a separate 512 KiB (one byte per word).
+// Blank it on every twin launch. Never reuse data left by another game.
+reg [16:0] clear_word = 0;
+reg clear_pending = 0;
+wire clear_req = clear_child && !clear_pending && !cart_download && !cart_download_1 && !romwr_busy;
+wire [23:0] clear_addr = CHILD_BASE + clear_word;
+always @(posedge clk_sys) begin
+	if (cart_download) begin
+		clear_word <= 0;
+		clear_pending <= 0;
+		clear_child <= status[44:43] == LINK_TWIN;
+	end else if (clear_req) begin
+		clear_pending <= 1;
+	end else if (clear_pending && sdr_bus_ack) begin
+		clear_pending <= 0;
+		clear_word <= clear_word + 1'd1;
+		if (&clear_word) clear_child <= 0;
+	end
+end
+
 sdram sdram
 (
 	.*,
@@ -659,18 +787,18 @@ sdram sdram
 	.clk(clk_sys),
 	.clk_capture(clk_sdram_read), // FES
 
-	.ch1_addr({sdram_addr, 1'b0}),
+	.ch1_addr({linked ? cart_addr : sdram_addr, 1'b0}),
 	.ch1_din(16'b0),
 	.ch1_dout({sdr_sdram_dout2, sdr_sdram_dout1}),
-	.ch1_req(sdram_req),
+	.ch1_req(linked ? cart_req : sdram_req),
 	.ch1_rnw(1'b1), // FES: channel 1 only reads (the ROM)
 	.ch1_ready(sdr_sdram_ack),
 
-	.ch2_addr(romwr_busy ? romwr_addr[26:1] : {bus_addr, 1'b0}),
-	.ch2_din(romwr_busy ? romwr_data : bus_din),
+	.ch2_addr(romwr_busy ? romwr_addr[26:1] : {1'b0, clear_child ? clear_addr : linked ? work_addr : bus_addr, 1'b0}),
+	.ch2_din(romwr_busy ? romwr_data : clear_child ? 32'hFFFFFFFF : linked ? work_data : bus_din),
 	.ch2_dout(sdr_bus_dout),
-	.ch2_req(romwr_req | (~cart_download & ~romwr_busy & bus_req)),
-	.ch2_rnw(romwr_busy ? 1'b0 : bus_rd),
+	.ch2_req(romwr_req | clear_req | (run_gba & (linked ? work_req : bus_req))),
+	.ch2_rnw(romwr_busy || clear_child ? 1'b0 : linked ? work_read : bus_rd),
 	.ch2_ready(sdr_bus_ack),
 
 	.ch3_addr({sd_lba[7:0],bram_addr}),
@@ -779,7 +907,22 @@ end
 
 reg [17:0] vram[38400];
 always @(posedge clk_sys) if(pixel_we) vram[pixel_addr] <= pixel_data;
-always @(posedge CLK_VIDEO) rgb <= vram[px_addr];
+// FES: independent native framebuffers, one read per clock each.
+reg [17:0] vram_b[38400];
+reg [17:0] rgb_b;
+wire [15:0] pair_addr;
+wire [17:0] pair_rgb;
+wire pair_hs, pair_vs, pair_de, pair_ce;
+always @(posedge clk_sys) if(pixel_we_b) vram_b[pixel_addr_b] <= pixel_data_b;
+always @(posedge CLK_VIDEO) begin
+	rgb <= vram[linked ? pair_addr : px_addr];
+	rgb_b <= vram_b[pair_addr];
+end
+fes_link_video panels (
+	.clock(CLK_VIDEO), .enable(linked), .address(pair_addr),
+	.pixel_a(rgb), .pixel_b(rgb_b), .rgb(pair_rgb),
+	.hs(pair_hs), .vs(pair_vs), .de(pair_de), .ce(pair_ce)
+);
 
 wire sync_core = ~status[39];
 
@@ -865,9 +1008,10 @@ end
 assign VGA_F1 = 0;
 assign VGA_SL = 2'd0; // FES: no scanline effect (FES draws its own)
 
-wire [7:0] r_in = {r,r[5:4]};
-wire [7:0] g_in = {g,g[5:4]};
-wire [7:0] b_in = {b,b[5:4]};
+wire [17:0] display_rgb = linked ? pair_rgb : {r,g,b};
+wire [7:0] r_in = {display_rgb[17:12],display_rgb[17:16]};
+wire [7:0] g_in = {display_rgb[11:6],display_rgb[11:10]};
+wire [7:0] b_in = {display_rgb[5:0],display_rgb[5:4]};
 
 //wire [7:0] luma = r_in[7:3] + g_in[7:1] + g_in[7:2] + b_in[7:3];
 wire [7:0] luma = r_in[7:2] + g_in[7:1] + g_in[7:3] + b_in[7:3];
@@ -919,11 +1063,11 @@ reg        vid_ce;
 reg  [7:0] vid_r, vid_g, vid_b;
 reg        vid_hs, vid_vs, vid_de;
 always @(posedge CLK_VIDEO) begin
-	vid_ce <= ce_pix;
-	if (ce_pix) begin
+	vid_ce <= linked ? pair_ce : ce_pix;
+	if (linked ? pair_ce : ce_pix) begin
 		{vid_r, vid_g, vid_b} <= {r_out, g_out, b_out};
-		{vid_hs, vid_vs} <= {hs, vs};
-		vid_de <= ~(hbl | vbl);
+		{vid_hs, vid_vs} <= linked ? {pair_hs, pair_vs} : {hs, vs};
+		vid_de <= linked ? pair_de : ~(hbl | vbl);
 	end
 end
 assign CE_PIXEL = vid_ce;
@@ -933,8 +1077,8 @@ assign {VGA_HS, VGA_VS, VGA_DE} = {vid_hs, vid_vs, vid_de};
 wire [1:0] ar = status[33:32];
 reg [12:0] arx, ary;
 always @(posedge CLK_VIDEO) begin
-	arx <= ar[0] ? 13'd0 : 13'd3;
-	ary <= ar[0] ? 13'd0 : 13'd2;
+	arx <= linked ? 13'd16 : ar[0] ? 13'd0 : 13'd3;
+	ary <= linked ? 13'd9 : ar[0] ? 13'd0 : 13'd2;
 end
 assign VIDEO_ARX = arx;
 assign VIDEO_ARY = ary;

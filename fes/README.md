@@ -63,3 +63,46 @@ an upstream file is marked `FES:` with its reason.
   no sound output at all.
 - `GBA.sdc` keeps only the derives, as upstream's. GBA's own constraints are in
   `fes/port.sdc` and `fes/sdram.toml`.
+
+## Local GBA link on DE25 (experimental)
+
+**Link on next load** selects the arrangement when the cartridge arrives.
+Off uses the original one-player save, clocking and video path. The two
+linked settings run a second GBA with a separate CPU, memory, display and
+controller. **Link audio** chooses which machine to hear. The two 240×160
+pictures sit side by side in a 480×270 raster so the shell can present them
+at 16:9 without changing either panel's aspect ratio.
+
+- **Single Pak (BIOS)** leaves the second cartridge slot empty. Both machines
+  receive the same user-supplied 16 KiB BIOS at file index 0. Use a BIOS
+  that implements multiboot and leave Homebrew BIOS off. A game with a
+  single-cartridge link mode supplies its own client over the serial link.
+  The port does not include that firmware or any game.
+- **Same Pak (P2 temporary)** gives both players read-only access to the
+  loaded cartridge. P1 keeps the existing battery file. P2 starts with
+  blank backup memory on every cartridge load. P2's changes are discarded
+  on exit. This is for local play with the same game, not trades between
+  persistent saves.
+
+P2 uses 36 MiB through 36.75 MiB of the 64 MiB chip, above the 32 MiB ROM
+window at 768 KiB. Each pair of memory clients shares one channel through
+a round-robin arbiter. The SD backup channel still belongs to P1. Fast
+forward, CPU turbo and underclock are off while linked.
+
+The link exchanges normal-mode bits and latches both multiplayer words on
+the parent's start. SIOMULTI2 and SIOMULTI3 stay empty. The cycle counts
+follow [mGBA's SIO timings](https://github.com/mgba-emu/mgba/blob/master/src/gba/sio.c).
+The aligned register map follows the upstream
+[GBA2P branch](https://github.com/MiSTer-devel/GBA_MiSTer/tree/906982d21d1e66854a6e9c27d2da2106f3727a8a).
+This is a local pair, without UART, wireless, external cable or four-player
+support. A link bus simulation does not establish BIOS or game compatibility.
+
+Run the two bus endpoints and the scan-out and arbitration checks from the
+fork root. Set WORK to your own scratch directory.
+
+```sh
+ghdl -a --std=93 --workdir="$WORK" rtl/proc_bus_gba.vhd rtl/reggba_serial.vhd rtl/gba_serial.vhd fes/link_tb.vhd
+ghdl -r --std=93 --workdir="$WORK" link_tb --assert-level=error
+iverilog -g2012 -s pair_tb -o "$WORK/pair" fes/link_mux.sv fes/link_video.sv fes/pair_tb.sv
+vvp "$WORK/pair"
+```
