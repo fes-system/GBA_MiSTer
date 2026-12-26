@@ -28,6 +28,16 @@ clk_sys."""
 
 [[basis]]
 rule = "LNT-30010"
+name = "gba-on"
+count = 1
+minimum = 0
+match = { 0 = '<emu>gba\|gbaon(?:~\d*DUPLICATE)?' }
+qualifier = """The parent power-on register clears the cartridge cache counter \
+and enables its tag update on clk_sys. Quartus reported this synchronous \
+control in the 316-block fit but omitted it in the 340-block fit."""
+
+[[basis]]
+rule = "LNT-30010"
 name = "object-pixel-state"
 count = 4
 match = { 0 = '<emu>gba(?:_b)?\|igba_gpu\|igba_gpu_drawer\|igba_drawer_obj\|PIXELGen\.(?:nextaddr|baseaddr)(?:~\d*DUPLICATE)?' }

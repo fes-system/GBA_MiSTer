@@ -109,3 +109,20 @@ ghdl -r --std=93 --workdir="$WORK" link_tb --assert-level=error
 iverilog -g2012 -s pair_tb -o "$WORK/pair" fes/link_mux.sv fes/link_video.sv fes/pair_tb.sv
 vvp "$WORK/pair"
 ```
+
+Run both full ARM cores with GHDL, Python 3 and the ARM bare-metal binutils.
+Pass an empty scratch directory outside the fork.
+
+```sh
+python3 fes/run_link_cpu.py "$CPU_WORK"
+```
+
+The diagnostic loads an original program through the BIOS write port and
+probes the cartridge before the cache has finished clearing its tags.
+The cache remembers that first read until it can answer. In the first
+run both players execute from cartridge memory. In the second, P2 sees
+the empty bus and stays in the test firmware. Each CPU reads a different
+button, sends its word, waits for the serial interrupt and writes the pair
+and its player ID to its own external work RAM. The test uses behavioral
+memory replies. It exercises neither a retail BIOS multiboot download nor
+the physical SDRAM, display or controllers.
