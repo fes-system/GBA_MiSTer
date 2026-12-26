@@ -63,3 +63,100 @@ an upstream file is marked `FES:` with its reason.
   no sound output at all.
 - `GBA.sdc` keeps only the derives, as upstream's. GBA's own constraints are in
   `fes/port.sdc` and `fes/sdram.toml`.
+
+## Local GBA link on DE25 (experimental)
+
+**Link on next load** selects the arrangement when the cartridge arrives.
+Off uses the original one-player save, clocking and video path. The two
+linked settings run a second GBA with a separate CPU, memory, display and
+controller. **Link audio** chooses which machine to hear. The two 240×160
+pictures sit side by side in a 480×270 raster so the shell can present them
+at 16:9 without changing either panel's aspect ratio.
+
+- **Single Pak (BIOS)** leaves the second cartridge slot empty. Both machines
+  receive the same user-supplied 16 KiB BIOS at file index 0. Use a BIOS
+  that implements multiboot and leave Homebrew BIOS off. A game with a
+  single-cartridge link mode supplies its own client over the serial link.
+  The port does not include that firmware or any game.
+- **Same Pak (P2 temporary)** gives both players read-only access to the
+  loaded cartridge. P1 keeps the existing battery file. P2 starts with
+  blank backup memory on every cartridge load. P2's changes are discarded
+  on exit. This is for local play with the same game, not trades between
+  persistent saves.
+
+P2 uses 36 MiB through 36.75 MiB of the 64 MiB chip, above the 32 MiB ROM
+window at 768 KiB. Each pair of memory clients shares one channel through
+a round-robin arbiter. The SD backup channel still belongs to P1. While
+linked, the controller rotates grants across ROM, work memory and backup
+after servicing any outstanding refresh. The solo priority stays fixed. Fast
+forward, CPU turbo, underclock and Flickerblend are off while linked.
+P2 uses the frame history memory that Flickerblend needs in solo mode.
+The GPU reads the previous word before replacing it. The history or P2
+panel stays black until the first frame has filled that memory.
+
+The link exchanges normal-mode bits and latches both multiplayer words on
+the parent's start. SIOMULTI2 and SIOMULTI3 stay empty. The cycle counts
+follow [mGBA's SIO timings](https://github.com/mgba-emu/mgba/blob/master/src/gba/sio.c).
+The aligned register map follows the upstream
+[GBA2P branch](https://github.com/MiSTer-devel/GBA_MiSTer/tree/906982d21d1e66854a6e9c27d2da2106f3727a8a).
+This is a local pair, without UART, wireless, external cable or four-player
+support. A link bus simulation does not establish BIOS or game compatibility.
+
+Run the two bus endpoints and the scan-out and arbitration checks from the
+fork root. Set WORK to your own scratch directory.
+
+```sh
+ghdl -a --std=93 --workdir="$WORK" rtl/proc_bus_gba.vhd rtl/reggba_serial.vhd rtl/gba_serial.vhd fes/link_tb.vhd
+ghdl -r --std=93 --workdir="$WORK" link_tb --assert-level=error
+ghdl -a --std=02 -frelaxed --workdir="$WORK" rtl/SyncRamDual.vhd rtl/cache.vhd fes/cache_tb.vhd
+ghdl -r --std=02 -frelaxed --workdir="$WORK" cache_tb --assert-level=error
+iverilog -g2012 -s pair_tb -o "$WORK/pair" fes/link_mux.sv fes/link_video.sv fes/pair_tb.sv
+vvp "$WORK/pair"
+```
+
+The cache bench fills all 1024 lines, checks both words, replaces a line
+with a different tag and tests reads at both ends of the invalidation
+sweep. It also interrupts a fill between data beats. A fill writes the
+saved lookup tag alongside the data. A tag write on its own marks the
+line invalid.
+
+To stress the shared chip, set `MISTEROSS` to FES's `sources/misteross`.
+The bench overlaps four memory clients with P1's save reads, checks P2's
+writes leave P1's data intact and runs the refresh check for 64 ms.
+
+```sh
+shell="$MISTEROSS/boards/de25nano/mister_shell/sys"
+verilator --binary --timing -Wno-fatal --top-module link_sdram_tb --Mdir "$WORK" \
+    fes/link_sdram_tb.sv fes/link_mux.sv rtl/sdram.sv "$shell/altddio_out.v" \
+    "$shell/fes_sdram_capture.v" "$MISTEROSS/cores/fes-common/sim/sdram/fes_sdram_chip.v"
+"$WORK/Vlink_sdram_tb"
+```
+
+Run both full ARM cores with GHDL, Python 3 and the ARM bare-metal binutils.
+Pass an empty scratch directory outside the fork.
+
+```sh
+python3 fes/run_link_cpu.py "$CPU_WORK"
+```
+
+The diagnostic loads an original program through the BIOS write port and
+probes the cartridge before the cache has finished clearing its tags.
+The cache remembers that first read until it can answer. In the first
+run both players execute from cartridge memory. In the second, P2 sees
+the empty bus and starts in the test firmware. Each CPU reads a different
+button, sends its word, waits for the multiplayer interrupt and writes both
+words and its player ID to private EWRAM. P1 then sends two ARM instructions
+from the cartridge over the normal 32-bit link. P2 jumps to the received
+code in IWRAM. The bench checks the execution address, the resulting write
+and the first colored pixels from both GPUs.
+
+The runner also produces `link_bios.bin` (16 KiB) and `link.gba` (32 KiB)
+in the scratch directory. For a kit diagnostic, bind that firmware as
+`gba_bios` with Homebrew BIOS off. Select a linked mode and load the
+cartridge. Expect green on the left and blue on the right. Red on the
+left means an incorrect return word. Use this firmware only with this
+diagnostic cartridge. It implements a small test transfer protocol.
+
+The simulation uses behavioral external memory replies. Retail BIOS
+multiboot, game compatibility and physical SDRAM, display and controller
+operation need separate checks.

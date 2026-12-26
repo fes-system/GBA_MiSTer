@@ -11,7 +11,7 @@ version = 1
 [[basis]]
 rule = "FLP-40006"
 name = "colorshade-pixel-address"
-match = { 0 = '<emu>gba\|igba_gpu\|igba_gpu_colorshade\|pixel_1_addr' }
+match = { 0 = '<emu>gba(?:_b)?\|igba_gpu\|igba_gpu_colorshade\|pixel_1_addr' }
 qualifier = """Area advisory, no fixed count: the colour shader's 16-bit pixel address \
 is registered in clk_sys between the drawer's pixel output and the shader's palette \
 read, and the fitter finds slack to spare across it. Upstream's pipeline; removing a \
@@ -30,24 +30,53 @@ clk_sys."""
 rule = "LNT-30010"
 name = "gba-on"
 count = 1
+minimum = 0
 match = { 0 = '<emu>gba\|gbaon(?:~\d*DUPLICATE)?' }
-qualifier = """The core's power-on, registered in clk_sys, clears the gamepak \
-cache's clear counter and gates the cache's address save. Both are in clk_sys."""
+qualifier = """The parent power-on register clears the cartridge cache counter \
+and enables its tag update on clk_sys. Quartus reported this synchronous \
+control in the 316-block fit but omitted it in the 340-block fit."""
 
 [[basis]]
 rule = "LNT-30010"
 name = "object-pixel-state"
-count = 2
-match = { 0 = '<emu>gba\|igba_gpu\|igba_gpu_drawer\|igba_drawer_obj\|PIXELGen\.(?:nextaddr|baseaddr)(?:~\d*DUPLICATE)?' }
-qualifier = """Two states of the sprite drawer's pixel generator, registered in \
+count = 4
+match = { 0 = '<emu>gba(?:_b)?\|igba_gpu\|igba_gpu_drawer\|igba_drawer_obj\|PIXELGen\.(?:nextaddr|baseaddr)(?:~\d*DUPLICATE)?' }
+qualifier = """Two states in each player's sprite pixel generator, registered in \
 clk_sys, each clear the drawer's counters and gate its address and pixel registers. \
 All are in clk_sys."""
 
 [[basis]]
 rule = "LNT-30023"
-name = "cpu-execute-state"
+name = "local-link-mode"
 count = 1
-match = { 0 = '<emu>gba\|igba_cpu\|state_execute(?:~\d*DUPLICATE)?' }
-qualifier = """The ARM core's execute state, registered in clk_sys, clears the \
-interrupt check when set and the execute cycle counter when clear: synchronous \
-clears of two different registers, both in clk_sys, not a reset tree."""
+match = { 0 = '<emu>link_mode\.LINK_OFF', 1 = '<emu>fast_forward\|SCLR', 3 = '<emu>panels\|vs\|SCLR' }
+qualifier = """The cartridge-load mode register in clk_sys holds the paired \
+raster in reset in solo mode and keeps fast forward off in link mode. Its \
+opposite senses are synchronous clears on different clk_sys registers."""
+
+[[basis]]
+rule = "LNT-30010"
+name = "child-hblank"
+count = 1
+match = { 0 = '<emu>gba_b\|igba_gpu\|igba_gpu_timing\|hblank_trigger' }
+qualifier = """The second GPU's horizontal blank pulse is registered on clk_sys. \
+It clears the sprite drawer's busy state and enables the backdrop update for \
+the next line in the same clock domain."""
+
+[[basis]]
+rule = "FLP-10000"
+name = "paired-palette-bytes"
+count = 8
+match = { 1 = '1920', 3 = '<emu>gba(?:_b)?\|igba_gpu\|igba_gpu_drawer\|gpaletteram_(?:bg|oam)\[[02]\]\.ibyteram\|ram_rtl_1\|auto_generated\|altera_syncram_impl1\|ALTERA_SYNCRAM' }
+qualifier = """Each GPU's background and sprite palettes have independently \
+addressed byte lanes for CPU writes and simultaneous display reads. The short \
+banks use only part of each M20K. Joining lanes would remove read ports."""
+
+[[basis]]
+rule = "FLP-10000"
+name = "paired-line-settings"
+count = 2
+match = { 1 = '768', 3 = '<emu>gba(?:_b)?\|igba_gpu\|igba_gpu_drawer\|ilinebuffer_obj_settings\|ram_rtl_0\|auto_generated\|altera_syncram_impl1\|ALTERA_SYNCRAM' }
+qualifier = """Each GPU keeps three sprite attribute bits at each of 256 \
+addresses for one scanline. Each needs its own dual-port access during \
+drawing. The unused capacity costs one partial block per player."""

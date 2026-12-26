@@ -22,6 +22,10 @@ entity gba_top is
    port 
    (
       clk100                : in     std_logic;  
+      -- FES: two independent GBAs, clocked together, with an internal link.
+      link_enable, link_child : in std_logic := '0';
+      link_in                 : in std_logic_vector(21 downto 0) := (others => '1');
+      link_out                : out std_logic_vector(21 downto 0);
       -- settings                 
       GBA_on                : in     std_logic;  -- switching from off to on = reset
       GBA_lockspeed         : in     std_logic;  -- 1 = 100% speed, 0 = max speed
@@ -38,6 +42,11 @@ entity gba_top is
       increaseSSHeaderCount : in     std_logic;
       save_state            : in     std_logic;
       load_state            : in     std_logic;
+      -- FES: use the second screen's RAM for frame history in solo mode.
+      blend_addr           : out   integer range 0 to 38399;
+      blend_data           : out   std_logic_vector(14 downto 0);
+      blend_write          : out   std_logic;
+      pixel_smooth         : in    std_logic_vector(14 downto 0);
       interframe_blend      : in     std_logic_vector(1 downto 0); -- 0 = off, 1 = blend, 2 = 30hz
       maxpixels             : in     std_logic;                    -- limit pixels per line
       shade_mode            : in     std_logic_vector(2 downto 0); -- 0 = off, 1..4 modes
@@ -390,9 +399,11 @@ begin
       clk100            => clk100,
       gb_bus            => gb_bus,
       
-      new_cycles        => new_cycles,      
-      new_cycles_valid  => new_cycles_valid,
-                         
+      tick               => new_exact_cycle,
+      linked             => link_enable,
+      child              => link_child,
+      peer               => link_in,
+      cable              => link_out,
       IRP_Serial        => IRP_Serial
    );
    
@@ -837,6 +848,10 @@ begin
       gb_bus               => gb_bus,
 
       lockspeed            => GBA_lockspeed,
+      blend_addr           => blend_addr,
+      blend_data           => blend_data,
+      blend_write          => blend_write,
+      pixel_smooth         => pixel_smooth,
       interframe_blend     => interframe_blend,
       maxpixels            => maxpixels,
       shade_mode           => shade_mode,

@@ -32,6 +32,16 @@ architecture arch of SyncFifo is
 
    type t_memory is array(0 to SIZE - 1) of std_logic_vector(DATAWIDTH - 1 downto 0);
    signal memory : t_memory;  
+   -- FES: keep the pair's small tables out of the frame buffers' M20Ks.
+   function fifo_style return string is
+   begin
+      if SIZE <= 32 then
+         return "MLAB";
+      end if;
+      return "AUTO";
+   end function;
+   attribute ramstyle : string;
+   attribute ramstyle of memory : signal is fifo_style;
 
    signal wrcnt   : unsigned(SIZEBITS - 1 downto 0) := (others => '0');
    signal rdcnt   : unsigned(SIZEBITS - 1 downto 0) := (others => '0');
