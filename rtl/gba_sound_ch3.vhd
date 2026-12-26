@@ -56,6 +56,9 @@ architecture arch of gba_sound_ch3 is
  
    type t_waveram is array(0 to 1, 0 to 31) of std_logic_vector(3 downto 0);
    signal waveram : t_waveram := (others => (others => (others => '0')));
+   -- FES: keep the pair's small tables out of the frame buffers' M20Ks.
+   attribute ramstyle : string;
+   attribute ramstyle of waveram : signal is "logic";
    
    signal bank_access         : integer range 0 to 1;
    signal bank_play           : integer range 0 to 1 := 0;
