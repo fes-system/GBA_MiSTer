@@ -82,6 +82,9 @@ architecture arch of gba_cheats is
    
    type t_cheatmem is array(0 to CHEATCOUNT - 1) of std_logic_vector(127 downto 0);
    signal cheatmem : t_cheatmem := (others => (others => '1'));
+   -- FES: keep the pair's small tables out of the frame buffers' M20Ks.
+   attribute ramstyle : string;
+   attribute ramstyle of cheatmem : signal is "MLAB";
    
    signal cheatindex : integer range 0 to CHEATCOUNT - 1 := 0;
    signal cheatdata  : std_logic_vector(127 downto 0);

@@ -11,6 +11,18 @@
       "path": "GBA.sv"
     },
     {
+      "basis": "header",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "fes/link_mux.sv"
+    },
+    {
+      "basis": "header",
+      "copyright": [],
+      "license": "GPL-3.0-or-later",
+      "path": "fes/link_video.sv"
+    },
+    {
       "basis": "repository: LICENSE",
       "copyright": [],
       "license": "GPL-2.0-or-later",

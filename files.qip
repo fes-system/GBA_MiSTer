@@ -4,4 +4,7 @@
 set_global_assignment -name QIP_FILE rtl/mem.qip
 set_global_assignment -name QIP_FILE rtl/gba.qip
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/sdram.sv
+# FES: shared cartridge/work memory arbitration and two native panels.
+set_global_assignment -name SYSTEMVERILOG_FILE fes/link_mux.sv
+set_global_assignment -name SYSTEMVERILOG_FILE fes/link_video.sv
 set_global_assignment -name SYSTEMVERILOG_FILE GBA.sv

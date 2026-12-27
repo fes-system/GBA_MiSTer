@@ -125,6 +125,9 @@ architecture arch of gba_gpu_colorshade is
    
    type t_shade_lookup_linear is array(0 to 31) of integer range 0 to 1023;
    signal shade_lookup_linear : t_shade_lookup_linear;
+   -- FES: keep the pair's small tables out of the frame buffers' M20Ks.
+   attribute ramstyle : string;
+   attribute ramstyle of shade_lookup_linear : signal is "MLAB";
    
    type t_shade_mult is array(0 to 8) of integer range -1023 to 1023;
    signal shade_mult : t_shade_mult;

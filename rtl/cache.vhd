@@ -42,11 +42,16 @@ architecture arch of cache is
    (
       IDLE,
       CLEARCACHE,
+      CLEAR_LAST, -- FES: allow the last tag write to finish
       READCACHE_OUT,
       READCACHE_WAITDONE,
       READCACHE_SECOND
    );
    signal state : tstate := IDLE;
+   -- FES: a short boot ROM can probe the cartridge before the 1024 tag
+   -- clears have finished. The memory mux pulses read_enable once, then
+   -- holds read_addr in WAIT_SDRAM until this one request completes.
+   signal early_read : std_logic := '0';
    
    signal up_low_select      : std_logic := '0';
    
@@ -119,6 +124,10 @@ begin
       re_b       => '0'       
    );
    
+   -- A tag-only write invalidates a line. A fill commits both RAMs
+   -- together using the same address bits that were compared on lookup.
+   addrsave_datain <= '0' & upperbits when memory_we = '1' else (others => '1');
+
    memory_addr_a    <= to_integer(unsigned(read_addr(SIZEBITS downto 1)));
    addrsave_addr_a  <= to_integer(unsigned(read_addr(SIZEBITS downto 1)));
    
@@ -138,26 +147,31 @@ begin
          if (gb_on = '0') then
             state         <= CLEARCACHE;
             clear_counter <= 0;
+            early_read <= '0';
          else
 
             case(state) is
             
                when CLEARCACHE =>
+                  early_read <= early_read or read_enable;
                   if (clear_counter < SIZE - 1) then
                      clear_counter <= clear_counter + 1;
                   else
-                     state          <= IDLE;
+                     state <= CLEAR_LAST;
                   end if;
                   addrsave_addr_b <= clear_counter;
-                  addrsave_datain <= (others => '1');
                   addrsave_we     <= '1';
             
+               when CLEAR_LAST =>
+                  early_read <= early_read or read_enable;
+                  state <= IDLE;
+
                when IDLE =>
-                  if (read_enable = '1') then
+                  early_read <= '0';
+                  if (read_enable = '1' or early_read = '1') then
                      mem_read_addr   <= std_logic_vector(to_unsigned(Softmap_GBA_Gamerom_ADDR, 25) + unsigned(read_addr));
                      memory_addr_b   <= to_integer(unsigned(read_addr(SIZEBITS downto 1)));
                      addrsave_addr_b <= to_integer(unsigned(read_addr(SIZEBITS downto 1)));
-                     addrsave_datain <= '0' & read_addr(SIZEBASEBITS-1 downto SIZEBITS);
                      upperbits       <= read_addr(SIZEBASEBITS-1 downto SIZEBITS);
                      up_low_select   <= read_addr(0);
                      state           <= READCACHE_OUT;

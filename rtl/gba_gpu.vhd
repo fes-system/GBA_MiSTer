@@ -23,6 +23,11 @@ entity gba_gpu is
       gb_bus               : inout proc_bus_gb_type := ((others => 'Z'), (others => 'Z'), (others => 'Z'), 'Z', 'Z', 'Z', "ZZ", "ZZZZ", 'Z');
                       
       lockspeed            : in    std_logic;
+      -- FES: use the second screen's RAM for frame history in solo mode.
+      blend_addr           : out   integer range 0 to 38399;
+      blend_data           : out   std_logic_vector(14 downto 0);
+      blend_write          : out   std_logic;
+      pixel_smooth         : in    std_logic_vector(14 downto 0);
       interframe_blend     : in    std_logic_vector(1 downto 0);
       maxpixels            : in    std_logic;
       shade_mode           : in    std_logic_vector(2 downto 0);
@@ -161,6 +166,10 @@ begin
       gb_bus                 => gb_bus,
       
       lockspeed              => lockspeed,
+      blend_addr           => blend_addr,
+      blend_data           => blend_data,
+      blend_write          => blend_write,
+      pixel_smooth         => pixel_smooth,
       interframe_blend       => interframe_blend,
       maxpixels              => maxpixels,
       hdmode2x_bg            => hdmode2x_bg ,
