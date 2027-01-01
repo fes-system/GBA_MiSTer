@@ -63,6 +63,10 @@ an upstream file is marked `FES:` with its reason.
   no sound output at all.
 - `GBA.sdc` keeps only the derives, as upstream's. GBA's own constraints are in
   `fes/port.sdc` and `fes/sdram.toml`.
+- Pad: FES names a pad's buttons by place: A is the bottom one, B the right, X the
+  left and Y the top. The `jn` line puts A on the right button and B
+  on the bottom one, so B is left of A as on a real GBA. Fast forward is X.
+
 
 ## Local GBA link on DE25 (experimental)
 

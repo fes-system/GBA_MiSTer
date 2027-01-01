@@ -1,3 +1,20 @@
+**This is the [FES](https://github.com/fes-system/fes) version, for the DE25-Nano.** It builds the Game Boy Advance as `mister.gba`, from [MiSTer-devel/GBA_MiSTer](https://github.com/MiSTer-devel/GBA_MiSTer). The work is on the `fes` branch.
+
+What FES changed:
+
+- Two players on one DE25 (experimental): a second GBA runs beside the first over a link cable, each with its own controller and half of the screen.
+- Games load straight into SDRAM. The 64 MiB Matrix and 3D Memory cartridges are not supported.
+- The pad's buttons are where the real console's pad has them.
+- FES scales and places the picture itself, so the menu has no scaler, crop or scandoubler options.
+- No save states, rewind or 2x resolution yet.
+- The SDRAM controller runs at CAS latency 3, which the DE25's memory chips need at this speed.
+
+Every change, with its reason, is in [fes/README.md](fes/README.md). Games tested on FES are listed at [fes-system.org](https://fes-system.org/cores/).
+
+The rest of this page is upstream's and describes the MiSTer build. Its installation steps and some of its features don't apply to FES.
+
+---
+
 # [Gameboy Advance](https://en.wikipedia.org/wiki/Game_Boy_Advance) for [MiSTer Platform](https://github.com/MiSTer-devel/Main_MiSTer/wiki)
 
 
