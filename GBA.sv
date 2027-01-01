@@ -213,7 +213,9 @@ parameter CONF_STR = {
 	"- ;",
 	"R0,Reset;",
 	"J1,A,B,L,R,Select,Start,FastForward;", // FES: no Rewind or Savestates buttons, no savestate info strings
-	"jn,A,B,L,R,Select,Start,X;",
+	// FES: a pad's A, B, X, Y are its bottom, right, left and top buttons, so each
+	// GBA button is where the real one has it: B left of A. Upstream: A,B.
+	"jn,B,A,L,R,Select,Start,X;",
 	"V,v",`BUILD_DATE
 };
 
